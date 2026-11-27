@@ -243,7 +243,7 @@ _jumps: .word pm_hello, pm_login, pm_win_open, pm_win_close, pm_gadget, pm_set_t
         .word pm_cells, pm_resource
         .word far_picture, far_picture_end, pm_resource_packed    ; (picture.asm: overlay)
         .word far_canvas, far_canvas_end, far_canvas_rect, far_canvas_pen ; (canvas.asm: too)
-        .word pm_sprite, pm_sprite_move, pm_sprite_off                    ; (sprites.asm)
+        .word far_sprite, pm_sprite_move, pm_sprite_off                   ; (sprites.asm)
         .word pm_sid_play, pm_sid_stop, pm_sid_pause                      ; (sidplay.asm)
         .word far_ticker, far_desk_line, far_desk_badge, far_desk_clock                  ; (desk.asm: overlay)
         .word pm_skin, pm_font

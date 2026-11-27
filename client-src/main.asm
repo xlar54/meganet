@@ -61,6 +61,8 @@ GUI_LONGMAX     = 125                   ; build's log has the room
 GUI_NT_FAR      = 1                     ; the menu bar's notification pictures live in
 GUI_NT_ATTIC    = OVL_ATTIC + OVL_ART * $10000 + (gui_nt_icons - OVL_BASE) * 1   ; the Art
                                         ; overlay's image in attic (lib/gui/nticons.asm)
+GUI_CLIP        = $1d80                 ; the clipboard: free RAM between kstream's
+                                        ; kst_name ($1D00-$1D3F) and $1E00 (loader, net)
 GUI_SKIN_FAR    = 1                     ; and the skins' tables (lib/gui/skins.asm)
 GUI_SKIN_ATTIC  = OVL_ATTIC + OVL_ART * $10000 + (gui_skins - OVL_BASE) * 1
         .cerror GUI_LONG && GUI_LONG + GUI_LONGN * GUI_LONGMAX > $fffa, "the long text boxes run into the vectors"
@@ -331,6 +333,7 @@ prg_end:                                ; its bytes are the variables'
 bss_end:
         .endv
         .cerror bss_end < prg_end, "(the bss section is smaller than the palette)"
+        .cerror GUI_CLIP < kst_name + 64 || GUI_CLIP + L_CLIPMAX > $1e00, "the clipboard overlaps kstream or the loader"
         .cerror bss_end > OVL_BASE, format("the resident part (to $%04x) runs into the overlay window at $%04x", bss_end, OVL_BASE)
 
 ; ---- overlay 0 (OVL_FILES): the File Library's disk and SD-card work ----
@@ -352,6 +355,7 @@ ovl0_end:
         .include "canvas.asm"
         .include "lib/gui/nticons.asm"  ; (data only: lib/gui reads it from attic, GUI_NT_FAR)
         .include "lib/gui/skins.asm"    ; (data only: gui_set_skin copies from attic)
+        .include "sprites_set.asm"      ; (S.SPRITE: setting a server sprite up)
 ovl1_end:
         .cerror * > OVL_END, format("overlay 1 is too big: to $%04x", *)
         .endlogical

@@ -100,6 +100,9 @@ GUI_NT_FAR      = 0                     ; 1: the menu bar's notification picture
 GUI_NT_ATTIC    = 0                     ; (lib/gui/nticons.asm) are at attic address
                                         ; GUI_NT_ATTIC (the project assembles them in an
                                         ; overlay), not in the resident part; 0: here
+GUI_CLIP        = 0                     ; the clipboard (text boxes' Cut / Copy / Paste):
+                                        ; an address in bank 0 with L_CLIPMAX bytes free,
+                                        ; or 0: in the program
 GUI_SKIN_FAR    = 0                     ; 1: the skins' tables (lib/gui/skins.asm) are at
 GUI_SKIN_ATTIC  = 0                     ; attic address GUI_SKIN_ATTIC; 0: here
 GUI_BACK        = 0                 ; a 128,000-byte off-screen buffer (bank aligned,
@@ -2958,7 +2961,11 @@ _end:   lda #0
         sta gg_cur,x
         lda #0
         sta gg_scr,x
-        rts
+        cpx l_sel_gs                    ; (a selection in it goes)
+        bne +
+        lda #$ff
+        sta l_sel_gs
++       rts
 
 gui_set_text:
         lda gp_win
@@ -3649,6 +3656,7 @@ l_gd_textbox:
         sta gt_bg
         jsr gui_text
         jsr l_gd_spare                  ; and white around it
+        jsr l_tb_selshow                ; the selection over it
         ; the caret, if this box has the keyboard and its window is in front
         ldx l_gd_gs
         ldy gg_win,x
@@ -3717,6 +3725,27 @@ gui_update:
         beq +
         clc
         rts
++       lda l_sel_drag                  ; dragging in a text box: the selection follows
+        beq _nosel
+        lda ev_type
+        cmp #EV_MOVE
+        bne _selup
+        ldx l_sel_gs
+        jsr l_tb_at
+        cmp gg_cur,x
+        beq _selmv
+        sta gg_cur,x
+        jsr l_gg_redraw
+_selmv: clc
+        rts
+_selup: cmp #EV_UP
+        bne _nosel
+        lda #0                          ; (and the release goes on as ever)
+        sta l_sel_drag
+_nosel: lda l_cm_gs                     ; Cut / Copy / Paste open: it has the input
+        cmp #$ff
+        beq +
+        jmp l_cm_update
 +       lda l_dd_gs                     ; a drop-down list's pop-up open: it has the input
         cmp #$ff
         beq +
@@ -3739,12 +3768,13 @@ gui_update:
 _dkmv:  lda #GUI_DK_MOVE
         jmp (gui_desk_input)
 _nodk:  lda ev_type
-        cmp #EV_RDOWN                   ; a right click on the desktop: the hook's
-        bne +
-        lda gui_desk_input+1
-        beq _none
+        cmp #EV_RDOWN                   ; a right click on the desktop: the hook's; on a
+        bne +                           ; window: a text box's Cut / Copy / Paste
         jsr l_gw_at
-        bcs _none
+        bcc _rdesk
+        jmp l_cm_try
+_rdesk: lda gui_desk_input+1
+        beq _none
         lda #GUI_DK_RIGHT
         jmp (gui_desk_input)
 +       lda ev_type
@@ -4017,30 +4047,29 @@ _set:   sta gg_val,x
         rts
 _nog:   clc
         rts
-_text:  ; the keyboard to this box, the cursor where it was clicked
-        phx
-        jsr l_gg_rect                   ; (x - x0 - 1) / 8 + scr, at most the length
-        sec
-        lda ev_x
-        sbc gr_x0
+_text:  ; the keyboard to this box, the cursor where it was clicked; held and dragged:
+        ; a selection (l_sel_*); clicked again soon after: the word there
+        jsr l_tb_at
         sta l_gu_t
-        lda ev_x+1
-        sbc gr_x0+1
-        sta l_gu_t+1
-        lsr l_gu_t+1
-        ror l_gu_t
-        lsr l_gu_t+1
-        ror l_gu_t
-        lsr l_gu_t+1
-        ror l_gu_t
-        plx
-        clc
+        cpx l_sel_gs
+        bne _tfirst
+        lda frame_count
+        sec
+        sbc l_sel_t
+        cmp #25                         ; (half a second)
+        bcs _tfirst
         lda l_gu_t
-        adc gg_scr,x
-        cmp gg_len,x
-        bcc +
-        lda gg_len,x
-+       sta gg_cur,x
+        jsr l_sel_word
+        bra _tfoc
+_tfirst:
+        lda l_gu_t
+        sta gg_cur,x
+        sta l_sel_a
+        stx l_sel_gs
+        lda #1
+        sta l_sel_drag
+_tfoc:  lda frame_count
+        sta l_sel_t
         ldy gg_win,x
         lda gw_id,y
         pha
@@ -4379,11 +4408,20 @@ _got:   ldy l_gu_ws
 
 ; edit text box X with ev_key. Carry set: not an editing key
 l_gu_edit:
-        lda l_gtb_lo,x
-        sta txt_ptr
-        lda l_gtb_hi,x
-        sta txt_ptr+1
+        jsr l_tb_buf
+        jsr l_sel_range                 ; a selection: DEL deletes it, a letter replaces it
+        bcc _key
         lda ev_key
+        cmp #K_DEL
+        bne +
+        jsr l_sel_del
+        bra _done
++       cmp #32
+        bcc _key
+        cmp #127
+        bcs _key
+        jsr l_sel_del
+_key:   lda ev_key
         cmp #K_DEL
         beq _bs
         cmp #K_LEFT
@@ -4440,7 +4478,9 @@ _right: lda gg_cur,x
         bra _done
 _home:  lda #0
         sta gg_cur,x
-_done:  phx
+_done:  lda #$ff                        ; (any key: the selection goes)
+        sta l_sel_gs
+        phx
         jsr l_gg_redraw
         plx
         jsr l_gg_needs
@@ -4448,6 +4488,532 @@ _done:  phx
         rts
 _not:   sec
         rts
+
+;---------------------------------------------------------------------------------------
+; text box selections and the clipboard: one selection at a time (l_sel_gs, from l_sel_a
+; to the cursor), drawn white on navy while its box has the keyboard; a right click on a
+; text box opens Cut / Copy / Paste (l_cm_*). The clipboard holds L_CLIPMAX characters.
+;---------------------------------------------------------------------------------------
+L_CLIPMAX       = GUI_LONG ? GUI_LONGMAX : GUI_TEXTMAX
+L_CM_W          = 64                    ; the menu: 3 rows of 10 + 4
+L_CM_H          = 34
+
+; txt_ptr = text box X's buffer (X kept)
+l_tb_buf:
+        lda l_gtb_lo,x
+        sta txt_ptr
+        lda l_gtb_hi,x
+        sta txt_ptr+1
+        rts
+
+; the character position in text box X under the pointer -> A: (x - x0) / 8 + scr, 0 left
+; of it, at most the length (X kept)
+l_tb_at:
+        phx
+        jsr l_gg_rect
+        sec
+        lda ev_x
+        sbc gr_x0
+        sta l_gu_t
+        lda ev_x+1
+        sbc gr_x0+1
+        bcs +
+        lda #0
+        sta l_gu_t
++       sta l_gu_t+1
+        lsr l_gu_t+1
+        ror l_gu_t
+        lsr l_gu_t+1
+        ror l_gu_t
+        lsr l_gu_t+1
+        ror l_gu_t
+        plx
+        clc
+        lda l_gu_t
+        adc gg_scr,x
+        cmp gg_len,x
+        bcc +
+        lda gg_len,x
++       rts
+
+; text box X's selection -> carry set, l_sel_lo .. l_sel_hi (the end not in it); clear: none
+l_sel_range:
+        cpx l_sel_gs
+        bne _no
+        lda l_sel_a
+        cmp gg_cur,x
+        beq _no
+        bcc _fwd
+        sta l_sel_hi
+        lda gg_cur,x
+        sta l_sel_lo
+        sec
+        rts
+_fwd:   sta l_sel_lo
+        lda gg_cur,x
+        sta l_sel_hi
+        sec
+        rts
+_no:    clc
+        rts
+
+; text box X: select the word around position A (no spaces in it)
+l_sel_word:
+        sta l_sel_lo
+        sta l_sel_hi
+        jsr l_tb_buf
+_l:     ldy l_sel_lo
+        beq _r
+        dey
+        lda (txt_ptr),y
+        cmp #' '
+        beq _r
+        dec l_sel_lo
+        bra _l
+_r:     ldy l_sel_hi
+        tya
+        cmp gg_len,x
+        bcs _set
+        lda (txt_ptr),y
+        cmp #' '
+        beq _set
+        inc l_sel_hi
+        bra _r
+_set:   lda l_sel_lo
+        sta l_sel_a
+        lda l_sel_hi
+        sta gg_cur,x
+        stx l_sel_gs
+        lda #0
+        sta l_sel_drag
+        rts
+
+; text box X (txt_ptr its buffer): delete l_sel_lo .. l_sel_hi; the cursor there (X kept)
+l_sel_del:
+        lda l_sel_lo
+        sta l_sd_d
+        ldy l_sel_hi
+-       lda (txt_ptr),y                 ; the rest (with its 0) down
+        sty l_sd_s
+        ldy l_sd_d
+        sta (txt_ptr),y
+        inc l_sd_d
+        ldy l_sd_s
+        iny
+        cmp #0
+        bne -
+        sec
+        lda gg_len,x
+        sbc l_sel_hi
+        clc
+        adc l_sel_lo
+        sta gg_len,x
+        lda l_sel_lo
+        sta gg_cur,x
+        lda #$ff
+        sta l_sel_gs
+        rts
+
+; text box l_gd_gs being drawn (gr, gt_y, gt_n as l_gd_textbox left them): its selection,
+; the part in view, white on navy (only while it has the keyboard)
+l_tb_selshow:
+        ldx l_gd_gs
+        jsr l_sel_range
+        bcc _out
+        ldy gg_win,x
+        txa
+        cmp gw_focus,y
+        bne _out
+        lda l_sel_lo                    ; from max(lo, scr)
+        cmp gg_scr,x
+        bcs +
+        lda gg_scr,x
++       sta l_gu_t
+        clc                             ; to min(hi, scr + n)
+        lda gg_scr,x
+        adc gt_n
+        cmp l_sel_hi
+        bcc +
+        lda l_sel_hi
++       sec
+        sbc l_gu_t
+        beq _out
+        bcc _out
+        sta gt_n
+        clc
+        lda l_gtb_lo,x
+        adc l_gu_t
+        sta txt_ptr
+        lda l_gtb_hi,x
+        adc #0
+        sta txt_ptr+1
+        sec                             ; x = x0 + 1 + (start - scr) * 8
+        lda l_gu_t
+        sbc gg_scr,x
+        sta l_gu_t
+        lda #0
+        sta l_gu_t+1
+        asl l_gu_t
+        rol l_gu_t+1
+        asl l_gu_t
+        rol l_gu_t+1
+        asl l_gu_t
+        rol l_gu_t+1
+        sec
+        lda gr_x0
+        adc l_gu_t
+        sta gt_x
+        lda gr_x0+1
+        adc l_gu_t+1
+        sta gt_x+1
+        lda gs+GS_SELFG
+        sta gt_fg
+        lda #GC_TITLE
+        sta gt_bg
+        jsr gui_text
+_out:   rts
+
+; a right click on window X: on a text box of the front window, the box gets the keyboard
+; and Cut / Copy / Paste opens at the pointer
+l_cm_try:
+        stx l_gd_ws
+        jsr l_gw_front
+        cmp l_gd_ws
+        bne _no
+        jsr l_gg_at
+        bcc _no
+        lda gg_flags,x
+        and #GGF_DISABLED
+        bne _no
+        lda gg_kind,x
+        cmp #GK_TEXT
+        beq +
+        cmp #GK_PASSWORD
+        bne _no
++       stx l_cm_gs
+        ldy gg_win,x                    ; the keyboard to it
+        txa
+        cmp gw_focus,y
+        beq +
+        lda gw_id,y
+        pha
+        lda gg_id,x
+        tax
+        pla
+        jsr gui_focus
++       lda ev_x                        ; at the pointer, on the screen
+        sta l_cm_x
+        lda ev_x+1
+        sta l_cm_x+1
+        lda l_cm_x+1
+        beq +
+        lda l_cm_x
+        cmp #<(640 - L_CM_W)
+        bcc +
+        lda #<(640 - L_CM_W)
+        sta l_cm_x
++       lda ev_y
+        cmp #200 - L_CM_H
+        bcc +
+        lda #200 - L_CM_H
++       sta l_cm_y
+        lda #$ff
+        sta l_cm_hov
+        jsr d6_clip_all
+        jsr l_cm_rect
+        jsr l_gd_raised
+        lda gs+GS_DROP
+        jsr l_gd_fill
+        lda #0
+        jsr l_cm_row
+        lda #1
+        jsr l_cm_row
+        lda #2
+        jsr l_cm_row
+_no:    clc
+        rts
+
+; gr = the menu's rectangle
+l_cm_rect:
+        lda l_cm_x
+        sta gr_x0
+        clc
+        adc #L_CM_W - 1
+        sta gr_x1
+        lda l_cm_x+1
+        sta gr_x0+1
+        adc #0
+        sta gr_x1+1
+        lda l_cm_y
+        sta gr_y0
+        clc
+        adc #L_CM_H - 1
+        sta gr_y1
+        lda #0
+        sta gr_y0+1
+        sta gr_y1+1
+        rts
+
+; row A of the menu (Cut, Copy, Paste): lit if under the pointer, grey if it can't be used
+l_cm_row:
+        sta l_cm_r
+        jsr l_cm_rect
+        clc
+        lda gr_x0
+        adc #3
+        sta gr_x0
+        bcc +
+        inc gr_x0+1
++       sec
+        lda gr_x1
+        sbc #3
+        sta gr_x1
+        bcs +
+        dec gr_x1+1
++       lda l_cm_r                      ; y = top + 2 + 10 row
+        asl
+        sta gr_y0
+        asl
+        asl
+        clc
+        adc gr_y0
+        adc #2
+        adc l_cm_y
+        sta gr_y0
+        clc
+        adc #9
+        sta gr_y1
+        ldx gs+GS_INK
+        lda gs+GS_DROP
+        ldy l_cm_r
+        cpy l_cm_hov
+        bne +
+        ldx gs+GS_MHIFG
+        lda gs+GS_MHIBG
++       stx gt_fg
+        jsr l_gd_fill
+        lda l_cm_r
+        jsr l_cm_ok
+        bcs +
+        lda #GC_SHADOW
+        sta gt_fg
++       ldx l_cm_r
+        lda l_cm_slo,x
+        sta txt_ptr
+        lda l_cm_shi,x
+        sta txt_ptr+1
+        lda #$ff
+        sta gt_bg
+        sta gt_n
+        lda #0
+        sta gt_pw
+        clc
+        lda gr_x0
+        adc #5
+        sta gt_x
+        lda gr_x0+1
+        adc #0
+        sta gt_x+1
+        lda gr_y0
+        inc a
+        sta gt_y
+        jmp gui_text
+
+; can row A be used? carry set: Cut and Copy need a selection (not in a password box), Paste
+; something in the clipboard
+l_cm_ok:
+        cmp #2
+        bne +
+        lda l_clip_n
+        cmp #1
+        rts
++       ldx l_cm_gs
+        lda gg_kind,x
+        cmp #GK_PASSWORD
+        beq _no
+        jmp l_sel_range
+_no:    clc
+        rts
+
+; the menu's row under the pointer -> A ($ff none)
+l_cm_at:
+        jsr l_cm_rect
+        jsr l_pt_in
+        bcc _no
+        sec
+        lda ev_y
+        sbc l_cm_y
+        sbc #2 - 1                      ; (the carry was clear: - 2)
+        bcc _no
+        ldx #0
+-       cmp #10
+        bcc +
+        sbc #10
+        inx
+        bra -
++       cpx #3
+        bcs _no
+        txa
+        rts
+_no:    lda #$ff
+        rts
+
+; gui_update while Cut / Copy / Paste is open: the row under the pointer lit (that row and
+; the one it leaves only); a click picks a row (or anywhere else, shuts it), and ESC shuts it
+l_cm_update:
+        jsr l_cm_at
+        cmp l_cm_hov
+        beq _ev
+        ldx l_cm_hov
+        sta l_cm_hov
+        phx
+        jsr d6_clip_all
+        pla
+        cmp #$ff
+        beq +
+        jsr l_cm_row
++       lda l_cm_hov
+        cmp #$ff
+        beq _ev
+        jsr l_cm_row
+_ev:    lda ev_type
+        cmp #EV_RDOWN
+        beq _shut
+        cmp #EV_KEY
+        bne +
+        lda ev_key
+        cmp #K_ESC
+        beq _shut
+        cmp #K_STOP
+        beq _shut
+        clc
+        rts
++       cmp #EV_DOWN
+        bne _out
+        jsr l_cm_at
+        sta l_cm_r
+        cmp #$ff
+        beq _shut
+        jsr l_cm_ok
+        bcc _shut
+        ldx l_cm_gs                     ; Cut / Copy / Paste on the box
+        jsr l_tb_buf
+        lda l_cm_r
+        beq _cut
+        cmp #1
+        beq _copy
+        jsr l_tb_paste
+        bra _edited
+_cut:   jsr l_tb_copy
+        jsr l_sel_del
+_edited:
+        phx
+        jsr l_shut
+        plx
+        jsr l_gg_needs                  ; (a button that needs text in it)
+        clc
+        rts
+_copy:  jsr l_tb_copy
+_shut:  jsr l_shut
+_out:   clc
+        rts
+l_shut: lda #$ff
+        sta l_cm_gs
+        jmp gui_redraw
+
+; the selection of box X (txt_ptr its buffer) -> the clipboard (X kept)
+l_tb_copy:
+        jsr l_sel_range
+        bcc _out
+        phx
+        ldy l_sel_lo
+        ldx #0
+-       lda (txt_ptr),y
+        sta l_clip,x
+        iny
+        inx
+        cpy l_sel_hi
+        bne -
+        stx l_clip_n
+        plx
+_out:   rts
+
+; box X (txt_ptr its buffer): the clipboard at the cursor, replacing any selection, as much
+; as fits (X kept)
+l_tb_paste:
+        jsr l_sel_range
+        bcc +
+        jsr l_sel_del
++       sec                             ; k = min(clipboard, room)
+        lda gg_max,x
+        sbc gg_len,x
+        beq _out
+        cmp l_clip_n
+        bcc +
+        lda l_clip_n
++       sta l_sd_s
+        lda gg_cur,x                    ; (no cpy abs,x)
+        sta l_sel_lo
+        ldy gg_len,x                    ; cur .. len (with its 0) up k, from the end
+-       lda (txt_ptr),y
+        sty l_sd_d
+        pha
+        tya
+        clc
+        adc l_sd_s
+        tay
+        pla
+        sta (txt_ptr),y
+        ldy l_sd_d
+        cpy l_sel_lo
+        beq +
+        dey
+        bra -
++       phx                             ; the clipboard in
+        ldx #0
+-       lda l_clip,x
+        sta (txt_ptr),y
+        iny
+        inx
+        cpx l_sd_s
+        bne -
+        plx
+        clc
+        lda gg_len,x
+        adc l_sd_s
+        sta gg_len,x
+        clc
+        lda gg_cur,x
+        adc l_sd_s
+        sta gg_cur,x
+_out:   lda #$ff                        ; (no selection after it)
+        sta l_sel_gs
+        rts
+
+l_sel_gs:       .byte $ff               ; the text box with a selection (or a drag), $ff none
+l_sel_a:        .byte 0                 ; its anchor (the cursor is the other end)
+l_sel_drag:     .byte 0                 ; 1: the button held, dragging in it
+l_sel_t:        .byte 0                 ; frame_count at the last click in it
+l_sel_lo:       .byte 0
+l_sel_hi:       .byte 0
+l_sd_s:         .byte 0
+l_sd_d:         .byte 0
+l_cm_gs:        .byte $ff               ; Cut / Copy / Paste open for this box, $ff none
+l_cm_x:         .word 0
+l_cm_y:         .byte 0
+l_cm_hov:       .byte $ff
+l_cm_r:         .byte 0
+l_cm_slo:       .byte <s_cm_cut, <s_cm_copy, <s_cm_paste
+l_cm_shi:       .byte >s_cm_cut, >s_cm_copy, >s_cm_paste
+s_cm_cut:       .null "Cut"
+s_cm_copy:      .null "Copy"
+s_cm_paste:     .null "Paste"
+l_clip_n:       .byte 0
+        .if GUI_CLIP
+l_clip          = GUI_CLIP              ; (the project's spare RAM, bank 0)
+        .else
+l_clip:         .fill L_CLIPMAX
+        .endif
 
 ;=======================================================================================
 ; lists and text views: rows in bank 1 (GUI_BIG_MEM + block * 8 KB)

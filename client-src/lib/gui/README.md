@@ -204,6 +204,16 @@ The shapes and colours follow Windows 95:
 The 640x200 pixel is twice as tall as it is wide, so a one-pixel horizontal line is as thick as a
 two-pixel vertical one. The pointer is a black outline sprite over a white fill sprite.
 
+## Selecting text, and the clipboard
+
+In one-line text boxes (and password boxes): a click puts the cursor there and a drag
+selects; a second click within half a second selects the word; typing replaces the
+selection and DEL deletes it. A right click on a text box of the front window gives it the
+keyboard and opens Cut / Copy / Paste at the pointer (greyed when they can't be used;
+password boxes don't Cut or Copy). One selection at a time (`l_sel_*`), drawn white on navy
+while its box has the keyboard. The clipboard holds `L_CLIPMAX` characters; `GUI_CLIP` can put
+it in spare RAM in bank 0 instead of the program. Text areas (`GK_EDIT`) don't select yet.
+
 ## Keeping data out of the resident part
 
 Two data files can live in attic instead of the resident program, when the program has

@@ -69,6 +69,8 @@ far_desk_badge: #FAR OVL_UI, pm_desk_badge
         rts
 far_desk_clock: #FAR OVL_UI, pm_desk_clock
         rts
+far_sprite:     #FAR OVL_ART, pm_sprite         ; (sprites_set.asm)
+        rts
 far_desk_draw:  #FAR OVL_UI, desk_draw        ; (login.asm's desktop hook, signed on)
         rts
 
