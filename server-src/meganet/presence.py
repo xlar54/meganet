@@ -31,6 +31,7 @@ ICONS = {AVAILABLE: Icon.AVAILABLE, AWAY: Icon.AWAY, OFFLINE: Icon.OFFLINE}
 AWAY_KEY = "away_minutes"        # settings table
 DEFAULT_AWAY_MINUTES = 10
 AWAY_MINUTES_MAX = 999
+AWAY_MESSAGE_MAX = 24            # Status > Away Message...: characters
 CHECK_EVERY = 15                 # seconds between Auto-Away checks
 
 
@@ -57,11 +58,30 @@ class Presence:
         if status not in STATUSES:
             raise ValueError(status)
         session.auto_away = auto and status == AWAY
+        if status != AWAY:
+            session.away_message = ""            # (back: the message goes)
         if session.status == status:
             return
         session.status = status
         session.log("status %s%s" % (status, " (no activity)" if auto else ""))
         self.server.screens.status_changed(session)
+
+    def set_message(self, session, text):
+        """Status > Away Message...: Away with `text` ("back at 6"), shown in Who's Online,
+        to whoever sends them an IM, and in a chat room's status line when picked."""
+        session.away_message = text[:AWAY_MESSAGE_MAX]
+        if session.status == AWAY:
+            session.auto_away = False                # (theirs now: activity doesn't end it)
+            self.server.screens.status_changed(session)    # (the message changed)
+        else:
+            self.set(session, AWAY)
+        session.log("status away: %s" % session.away_message if session.away_message
+                    else "status away")
+
+    @staticmethod
+    def away_text(session):
+        """ "Away: back at 6" (or "Away"), for Who's Online."""
+        return ("Away: %s" % session.away_message) if session.away_message else "Away"
 
     @staticmethod
     def show_icon(session):

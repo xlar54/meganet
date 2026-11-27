@@ -41,7 +41,7 @@ from .serverlog import LogWindows
 from .internet import InternetArea
 from .gallery import Gallery
 from .im import IMs
-from .presence import Presence, STATUSES, LABELS
+from .presence import Presence, STATUSES, LABELS, AWAY, AWAY_MESSAGE_MAX
 from . import karma
 from .mail import Mail
 from .pages import Pages
@@ -75,6 +75,8 @@ M_ROLES, M_USERS, M_MOTD, M_ADMIN_MSGS = 0x30, 0x31, 0x32, 0x33
 M_ABOUT, M_GETTING_AROUND, M_PAGE_ADMIN = 0x40, 0x41, 0x42
 M_STATUS = 0x05                  # the last title before the client's Window menu
 M_AVAILABLE, M_AWAY, M_OFFLINE = 0x50, 0x51, 0x52
+M_STATUS_SEP, M_AWAY_MESSAGE = 0x54, 0x53
+WIN_AWAY_MESSAGE = 59             # Status > Away Message... (modal)
 M_SETTINGS = 0x34
 M_BROADCAST = 0x35
 M_LOG = 0x36
@@ -112,6 +114,8 @@ MENU_TREE = [
         (M_AVAILABLE, "Available", None, "set_status"),
         (M_AWAY, "Away", None, "set_status"),
         (M_OFFLINE, "Offline", None, "set_status"),
+        (M_STATUS_SEP, MENU_SEPARATOR, None, None),
+        (M_AWAY_MESSAGE, "Away Message...", None, "ask_away_message"),
     ]),
     # Only for admins (is_admin: Moderators answer pages but don't get it), each item only
     # with its key. Its id puts it right of the client's Window menu.
@@ -155,7 +159,7 @@ def search_row(name, role, seen, joined):
 
 def who_row(viewer, s):
     """Who's Online: the name and (Status); admins see the role too."""
-    status = "(%s)" % LABELS[s.status]
+    status = "(%s)" % (Presence.away_text(s) if s.status == AWAY else LABELS[s.status])
     if is_admin(viewer):
         return ("%-11s%-12s%s" % (s.user, status, s.role or "-"))[:33]
     return "%-11s%s" % (s.user, status)
@@ -295,6 +299,24 @@ class Screens:
 
     def set_status(self, session, item):
         self.presence.set(session, STATUS_ITEMS[item.id])
+
+    def ask_away_message(self, session, item=None):
+        """Status > Away Message...: a short message, then Away."""
+        win = Window.centred("Away Message", 320, 46, win_id=WIN_AWAY_MESSAGE,
+                             flags=WFlag.MODAL | WFlag.CLOSE | WFlag.MOVABLE)
+        win.add(Label(8, 4, 72, 10, "Message:"))
+        win.text = win.add(TextBox(80, 2, 8 * AWAY_MESSAGE_MAX + 24, 12, session.away_message))
+        add_buttons(win, [("Set Away", self._away_message, GFlag.DEFAULT),
+                          ("Cancel", closer, 0)])
+        win.show(session)
+        return win
+
+    def _away_message(self, button):
+        session, win = button.session, button.window
+        text = clean_text(win.text.value).strip()[:AWAY_MESSAGE_MAX]
+        win.close()
+        self.presence.set_message(session, text)
+        return None
 
     def open_settings(self, session, item=None):
         return self.admin.open_settings(session)

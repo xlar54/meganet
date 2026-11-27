@@ -7,7 +7,7 @@ from meganet.admin import WIN_SETTINGS
 from meganet.mail import WIN_COMPOSE, WIN_INBOX
 from meganet.protocol import Kind, Icon, MENU_MY_ACCOUNT, SLOT_IM, SLOT_STATUS, Sound
 from meganet.session import RING_GAP
-from meganet.screens import WIN_WHO, M_AVAILABLE, M_AWAY, M_OFFLINE
+from meganet.screens import WIN_WHO, M_AVAILABLE, M_AWAY, M_OFFLINE, who_row
 from tests.test_pages import PagesBase
 from tests.test_roles import gadget_of, status_of
 
@@ -37,7 +37,8 @@ class PresenceBase(PagesBase):
 class StatusTest(PresenceBase):
     async def test_status_menu_and_whos_online(self):
         alice, bob = self.alice, self.bob                  # alice: Sysop (an admin)
-        self.assertEqual(bob.menu_items("Status"), ["* Available", "  Away", "  Offline"])
+        self.assertEqual(bob.menu_items("Status"), ["* Available", "  Away", "  Offline", "-",
+                                                    "Away Message..."])
         await self.open_who(bob)
         await self.open_who(alice)
         self.assertEqual(self.who_rows(bob), ["alice      (Available)", "bob        (Available)"])
@@ -319,3 +320,25 @@ class BroadcastTest(PresenceBase):
         self.server.screens.open_broadcast(self.session("bob"))
         await self.roundtrip(bob)
         self.assertFalse(any(w.title == "Broadcast" for w in bob.windows.values()))
+
+
+class AwayMessageTest(PresenceBase):
+    """Status > Away Message...: Away with a message, shown in Who's Online and to IMs."""
+
+    async def test_away_message(self):
+        from meganet.screens import M_AWAY_MESSAGE, WIN_AWAY_MESSAGE
+        bob = self.bob
+        s = self.session("bob")
+        bob.pick_id(M_AWAY_MESSAGE)
+        w = await bob.wait_window("Away Message")
+        bob.value(WIN_AWAY_MESSAGE, gadget_of(w, Kind.TEXTBOX), "back at 6")
+        bob.click_text(WIN_AWAY_MESSAGE, "Set Away")
+        await bob.wait_for(lambda: s.status == "away" and s.away_message == "back at 6", "away")
+        self.assertIn("Away: back at 6", who_row(self.session("alice"), s))
+        # an IM to bob says it once
+        self.server.screens.ims.send(self.session("alice"), s, "hello?")
+        conv = self.server.screens.ims.conv(self.session("alice"), s.user_id, "bob")
+        self.assertIn("* bob is away: back at 6", conv.lines)
+        # back: the message goes
+        self.server.screens.presence.set(s, "available")
+        self.assertEqual(s.away_message, "")

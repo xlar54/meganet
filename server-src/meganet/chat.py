@@ -462,8 +462,18 @@ class RoomWindow:
             u = self.chat.db.user(user_id=self.picked.user_id)
             muted = self.picked.user_id in self.room.muted
             self.mute_button.set_text("Unmute" if muted else "Mute")
-            return self.say("%s: Karma Points %s." % (u["name"], karma.describe(u["karma"])))
+            return self.say("%s: Karma Points %s.%s" % (u["name"], karma.describe(u["karma"]),
+                                                         self.away_note(self.picked)))
+        if self.picked.status == presence.AWAY:
+            return self.say(self.away_note(self.picked).strip())
         return None
+
+    @staticmethod
+    def away_note(s):
+        """ " deft is away: back at 6." (or "" when they're not Away)."""
+        if s.status != presence.AWAY:
+            return ""
+        return " %s is away%s." % (s.user, (": " + s.away_message) if s.away_message else "")
 
     def _rooms(self, button):
         if self._ok():

@@ -137,6 +137,7 @@ class Session:
         self.sid_now = None          # and what SID Music says about it (sidlib.py)
         self.last_ring = -RING_GAP
         self.auto_away = False       # away because of no activity (back with the next one)
+        self.away_message = ""       # Status > Away Message... ("back at 6"): while Away
         self.last_active = time.time()   # the last message that wasn't a PING
         self.suspicious = 0          # events for things never offered (karma.suspicious)
         self.pw_locked_until = 0     # Reset Password refused until then (wrong passwords)

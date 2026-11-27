@@ -182,7 +182,9 @@ class IMs:
         mine.add(line)
         if partner.status == AWAY and not mine.away_noted:
             mine.away_noted = True
-            mine.add("* %s is away and may not answer for a while." % partner.user)
+            mine.add(("* %s is away: %s" % (partner.user, partner.away_message))
+                     if partner.away_message else
+                     "* %s is away and may not answer for a while." % partner.user)
         elif partner.status != AWAY:
             mine.away_noted = False
         theirs = self.conv(partner, session.user_id, session.user)
