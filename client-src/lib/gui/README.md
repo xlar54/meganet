@@ -204,6 +204,21 @@ The shapes and colours follow Windows 95:
 The 640x200 pixel is twice as tall as it is wide, so a one-pixel horizontal line is as thick as a
 two-pixel vertical one. The pointer is a black outline sprite over a white fill sprite.
 
+## Keeping data out of the resident part
+
+Two data files can live in attic instead of the resident program, when the program has
+overlays (lib/overlay.asm) and is short of room:
+
+| Setting | File | What | Resident instead |
+|---|---|---|---|
+| `GUI_NT_FAR = 1`, `GUI_NT_ATTIC` | `nticons.asm` | the menu bar's notification pictures (about 1.1 KB) | a 189-byte buffer: the one being drawn is copied in |
+| `GUI_SKIN_FAR = 1`, `GUI_SKIN_ATTIC` | `skins.asm` | every skin's roles and palette | the current skin's (`gs`, `l_gui_pal_cur`), copied in by `gui_set_skin` |
+
+Include the file in an overlay's section and set the address to where that overlay's image
+sits in attic: `OVL_ATTIC + n * $10000 + (label - OVL_BASE) * 1` (MegaNet's `main.asm` puts
+both in the Art overlay). The code reads them by DMA straight from attic: no overlay switch.
+With the settings at 0 (the default) gui.asm includes both files itself.
+
 ## Not yet
 
 These are listed in the project's `TODO.md`:

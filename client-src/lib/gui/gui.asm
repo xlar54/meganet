@@ -96,7 +96,13 @@ GUI_DESK_MEM    = $8240000              ; their pictures, 512 bytes each (64 KB 
 GUI_LONG        = 0                     ; GUI_LONGN buffers of GUI_LONGMAX bytes in bank 0 for
 GUI_LONGN       = 2                     ; text boxes with GGF_LONG (chat lines), one each while
 GUI_LONGMAX     = 125                   ; they last; 0: none
-GUI_BACK        = 0                   ; a 128,000-byte off-screen buffer (bank aligned,
+GUI_NT_FAR      = 0                     ; 1: the menu bar's notification pictures
+GUI_NT_ATTIC    = 0                     ; (lib/gui/nticons.asm) are at attic address
+                                        ; GUI_NT_ATTIC (the project assembles them in an
+                                        ; overlay), not in the resident part; 0: here
+GUI_SKIN_FAR    = 0                     ; 1: the skins' tables (lib/gui/skins.asm) are at
+GUI_SKIN_ATTIC  = 0                     ; attic address GUI_SKIN_ATTIC; 0: here
+GUI_BACK        = 0                 ; a 128,000-byte off-screen buffer (bank aligned,
                                         ; attic is fine): gui_redraw draws there, then copies
                                         ; it to the screen in one go (no flicker). 0: none
         .endweak
@@ -468,23 +474,16 @@ gui_init:
 ; palette entries 0-15: the GUI's colours, the skin's (again after a full-screen picture
 ; used them)
 gui_palette:
-        lda gui_skin
-        asl
-        asl
-        asl
-        asl
-        tay
         ldx #0
--       lda l_gui_pal_r,y
+-       lda l_gui_pal_cur,x
         jsr gui_swap
         sta $d100,x
-        lda l_gui_pal_g,y
+        lda l_gui_pal_cur+16,x
         jsr gui_swap
         sta $d200,x
-        lda l_gui_pal_b,y
+        lda l_gui_pal_cur+32,x
         jsr gui_swap
         sta $d300,x
-        iny
         inx
         cpx #16
         bne -
@@ -497,23 +496,52 @@ gui_set_skin:
         bcc +
         lda #0
 +       sta gui_skin
-        tax
-        lda #0
--       dex
-        bmi +
-        clc
-        adc #GS_N
-        bra -
-+       tay
-        ldx #0
--       lda l_skin_tab,y
-        sta gs,x
-        iny
-        inx
-        cpx #GS_N
-        bne -
+        tax                             ; its roles: GS_N bytes -> gs
+        lda l_sk_tab_lo,x
+        ldy l_sk_tab_hi,x
+        ldx #<gs
+        stx ptr2
+        ldx #>gs
+        stx ptr2+1
+        ldx #GS_N
+        jsr l_skin_get
+        ldx gui_skin                    ; its palette: 48 bytes -> l_gui_pal_cur
+        lda l_sk_pal_lo,x
+        ldy l_sk_pal_hi,x
+        ldx #<l_gui_pal_cur
+        stx ptr2
+        ldx #>l_gui_pal_cur
+        stx ptr2+1
+        ldx #48
+        jsr l_skin_get
         jsr gui_palette
         jmp gui_redraw_later
+
+; X bytes from offset A/Y of lib/gui/skins.asm (here, or in attic: GUI_SKIN_FAR) to ptr2
+; (bank 0)
+l_skin_get:
+        clc
+        adc #<L_SKIN_SRC
+        sta ptr1
+        tya
+        adc #>L_SKIN_SRC
+        sta ptr1+1
+        lda #`L_SKIN_SRC
+        adc #0
+        sta ptr1+2
+        lda #L_SKIN_SRC >> 24
+        sta ptr1+3
+        stx tmp5
+        lda #0
+        sta tmp5+1
+        sta ptr2+2
+        sta ptr2+3
+        jmp dma_copy_far
+L_SKIN_SRC      = GUI_SKIN_FAR ? GUI_SKIN_ATTIC : gui_skins
+l_sk_tab_lo:    .byte <(range(GUI_SKINS) * GS_N)
+l_sk_tab_hi:    .byte >(range(GUI_SKINS) * GS_N)
+l_sk_pal_lo:    .byte <(GUI_SKINS * GS_N + range(GUI_SKINS) * 48)
+l_sk_pal_hi:    .byte >(GUI_SKINS * GS_N + range(GUI_SKINS) * 48)
 
 l_gui_init2:
         jsr gui_close_all
@@ -6341,30 +6369,46 @@ s_nt_bang:      .null "!"
 ; (l_np_bm); 6 the bubble (l_nb_bm); 7-9 the dot (l_nd_bm); 10 the newspaper (l_nn_bm)
 l_nt_wifi:
         sta l_nw_i
-        lda #<l_nw_bm
-        ldx #>l_nw_bm
-        ldy l_nw_i
-        cpy #5
-        bne +
-        lda #<l_np_bm
-        ldx #>l_np_bm
-+       cpy #6
-        bne +
-        lda #<l_nb_bm
-        ldx #>l_nb_bm
-+       cpy #7
-        bcc +
-        lda #<l_nd_bm
-        ldx #>l_nd_bm
-+       cpy #10
-        bne +
-        lda #<l_nn_bm
-        ldx #>l_nn_bm
-+       cpy #11                         ; 11, 12: the music notes
-        bcc +
-        lda #<l_nm_bm
-        ldx #>l_nm_bm
-+       sta _px+1
+        tay                             ; its picture in lib/gui/nticons.asm
+        ldx l_nw_pic-3,y
+        .if GUI_NT_FAR
+        clc                             ; GUI_NT_FAR: that one picture from attic into
+        lda l_nw_off_lo,x               ; l_nw_buf, drawn from there
+        adc #<GUI_NT_ATTIC
+        sta ptr1
+        lda l_nw_off_hi,x
+        adc #>GUI_NT_ATTIC
+        sta ptr1+1
+        lda #`GUI_NT_ATTIC
+        adc #0
+        sta ptr1+2
+        lda #GUI_NT_ATTIC >> 24
+        sta ptr1+3
+        lda #<l_nw_buf
+        sta ptr2
+        lda #>l_nw_buf
+        sta ptr2+1
+        lda #0
+        sta ptr2+2
+        sta ptr2+3
+        lda #<(L_NW_W * L_NW_H)
+        sta tmp5
+        lda #0
+        sta tmp5+1
+        jsr dma_copy_far
+        lda #<l_nw_buf
+        ldx #>l_nw_buf
+        .else
+        clc
+        lda l_nw_off_lo,x
+        adc #<gui_nt_icons
+        pha
+        lda l_nw_off_hi,x
+        adc #>gui_nt_icons
+        tax
+        pla
+        .endif
+        sta _px+1
         stx _px+2
         lda gs+GS_MENU
         jsr l_gd_fill
@@ -6473,66 +6517,14 @@ _x:     lda #0
 _out:   rts
 L_NW_W = 21
 L_NW_H = 9
-l_nw_bm:
-        .text "........#####........"
-        .text "....####.....####...."
-        .text ".###.............###."
-        .text "#.....#########.....#"
-        .text "....##.........##...."
-        .text "...#.....###.....#..."
-        .text "........#...#........"
-        .text "....................."
-        .text ".........###........."
-l_np_bm:                                ; a Sorry-style pawn: round head, neck, cone (pixels are
-        .text "........#####........"   ; twice as tall as wide)
-        .text ".......#######......."
-        .text "........#####........"
-        .text "..........#.........."
-        .text ".........###........."
-        .text "........#####........"
-        .text ".......#######......."
-        .text "......#########......"
-        .text ".....###########....."
-l_nb_bm:                                ; 6: a speech bubble (instant messages)
-        .text "...###############..."
-        .text "..#...............#.."
-        .text "..#..###.####.##..#.."
-        .text "..#...............#.."
-        .text "..#..#####.###....#.."
-        .text "..#...............#.."
-        .text "...####.##########..."
-        .text ".......#.#..........."
-        .text ".......##............"
-l_nd_bm:                                ; 7-9: a dot (twice as wide as tall, as pixels are)
-        .text "....................."
-        .text ".......+++++++......."
-        .text ".....++#######++....."
-        .text "....+###########+...."
-        .text "...+#############+..."
-        .text "....+###########+...."
-        .text ".....++#######++....."
-        .text ".......+++++++......."
-        .text "....................."
-l_nn_bm:                                ; 10: a newspaper (unread news): a white page, the
-        .text "..+++++++++++++++++.."   ; masthead, two rows of columns
-        .text "..+###############+.."
-        .text "..+#+++++++++#####+.."
-        .text "..+###############+.."
-        .text "..+#+++#+++#+++++#+.."
-        .text "..+###############+.."
-        .text "..+#+++#+++#+++++#+.."
-        .text "..+###############+.."
-        .text "..+++++++++++++++++.."
-l_nm_bm:                                ; 11 / 12: two beamed quavers (music playing / paused)
-        .text "......##########....."
-        .text "......##########....."
-        .text "......#........#....."
-        .text "......#........#....."
-        .text "......#........#....."
-        .text "......#........#....."
-        .text "...####.....####....."
-        .text "..#####....#####....."
-        .text "...###......###......"
+l_nw_pic:       .byte 0, 0, 1, 2, 3, 3, 3, 4, 5, 5      ; icons 3-12: their picture
+l_nw_off_lo:    .byte <(range(6) * L_NW_W * L_NW_H)    ; (in lib/gui/nticons.asm)
+l_nw_off_hi:    .byte >(range(6) * L_NW_W * L_NW_H)
+        .if GUI_NT_FAR
+l_nw_buf:       .fill L_NW_W * L_NW_H   ; the picture being drawn, from attic
+        .else
+        .include "nticons.asm"
+        .endif
 l_nw_cols:      .byte GC_BLACK, GC_SHADOW, GC_BLACK, GC_BLACK      ; icons 3-6's "#"
                 .byte GC_GREEN, GC_YELLOW, GC_DKGREY               ; 7-9
                 .byte GC_WHITE                                     ; 10
@@ -7876,9 +7868,7 @@ PINPAL_B = [0, 255, 221, 136, 238, 187, 187, 208, 225, 0, 0, 64, 255, 24, 0, 255
 DARKPAL_R = [0, 255, 40, 112, 60, 56, 20, 214, 70, 210, 40, 64, 40, 8, 240, 0]
 DARKPAL_G = [0, 255, 40, 112, 60, 128, 20, 214, 70, 60, 170, 64, 110, 8, 200, 200]
 DARKPAL_B = [0, 255, 44, 120, 66, 240, 24, 220, 86, 60, 80, 64, 230, 24, 60, 210]
-l_gui_pal_r:    .byte GUIPAL_R, PINPAL_R, DARKPAL_R     ; (skin n: entries 16n ..)
-l_gui_pal_g:    .byte GUIPAL_G, PINPAL_G, DARKPAL_G
-l_gui_pal_b:    .byte GUIPAL_B, PINPAL_B, DARKPAL_B
+l_gui_pal_cur:  .byte GUIPAL_R, GUIPAL_G, GUIPAL_B      ; the skin's entries 0-15: R, G, B
 
 L_CLASSIC .macro
                 .byte GC_LIGHT, GC_BLACK, GC_WHITE, GC_SHADOW   ; frame
@@ -7896,31 +7886,9 @@ L_CLASSIC .macro
 gui_skin:       .byte GUI_SKIN_CLASSIC
 gs:             #L_CLASSIC              ; the skin's colours and shapes (GS_*), Classic's first
                 .cerror * - gs != GS_N, "gs isn't GS_N bytes"
-l_skin_tab:     #L_CLASSIC
-                .byte GC_BLACK, GC_BLACK, GC_WHITE, GC_SHADOW   ; Pinstripe: frame
-                .byte GC_BLACK, GC_BLACK, GC_WHITE, GC_SHADOW   ; raised
-                .byte GC_BLACK, GC_BLACK, GC_WHITE, GC_WHITE    ; sunken: flat, outlined
-                .byte GC_BLACK, GC_BLACK, GC_SHADOW, GC_LIGHT   ; pressed
-                .byte GC_SHADOW, GC_SHADOW, GC_FACE, GC_FACE    ; group: one grey line
-                .byte GC_WHITE, GC_BLACK, GC_BLACK, GC_WHITE    ; menu bar, line, highlight
-                .byte GC_WHITE, GC_SHADOW, $c0                  ; drop-down, pressed, style
-                .byte GC_DESK                                   ; desktop: periwinkle
-                .byte GC_BLACK, GC_WHITE, GC_WHITE, GC_FACE     ; ink, paper, selected, button
-                .byte GC_TITLE, GC_SHADOW, GC_WHITE, GC_LIGHT   ; (title bars: pinstripes)
-                .byte GC_BLACK, GC_WHITE, GC_LIGHT              ; default ring, etch, track
-                ; Dark: flat 1-pixel borders, light grey text (entry 7), a blue accent
-                .byte GC_SHADOW, GC_SHADOW, GC_FACE, GC_FACE    ; frame
-                .byte GC_SHADOW, GC_SHADOW, GC_LIGHT, GC_LIGHT  ; raised
-                .byte GC_SHADOW, GC_SHADOW, GC_DESK, GC_DESK    ; sunken
-                .byte GC_TITLE, GC_TITLE, GC_TITLE, GC_TITLE    ; pressed: the accent
-                .byte GC_SHADOW, GC_SHADOW, GC_FACE, GC_FACE    ; group
-                .byte GC_FACE, GC_BLACK, GC_TITLE, GC_WHITE     ; menu bar, line, highlight
-                .byte GC_LIGHT, GC_TITLE, $40                   ; drop-down, pressed, style
-                .byte GC_DESK                                   ; desktop: near black
-                .byte GC_INK, GC_DESK, GC_WHITE, GC_LIGHT       ; ink, paper, selected, button
-                .byte GC_LIGHT, GC_FACE, GC_INK, GC_SHADOW      ; title bars, their text
-                .byte GC_TITLE, GC_LIGHT, GC_FACE               ; default ring, etch, track
-                .cerror * - l_skin_tab != GS_N * GUI_SKINS, "l_skin_tab isn't GS_N a skin"
+        .if !GUI_SKIN_FAR
+        .include "skins.asm"
+        .endif
 
 ; the pointer: a Windows-style arrow, black outline (sprite GUI_PTR_SPR) over a white
 ; fill (the next sprite). Sprite pixels are 2 x 1 of the 640x200 screen.

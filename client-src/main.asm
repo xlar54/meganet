@@ -58,6 +58,11 @@ GUI_TBUF        = $eb00                ; the gadget texts (80 x 64): under the K
 GUI_LONG        = DEBUG_NET ? 0 : GUI_TBUF + GUI_MAXGAD * 64   ; two long text boxes (chat
 GUI_LONGN       = 2                     ; rooms, IMs, Page Admin: 124 characters); the debug
 GUI_LONGMAX     = 125                   ; build's log has the room
+GUI_NT_FAR      = 1                     ; the menu bar's notification pictures live in
+GUI_NT_ATTIC    = OVL_ATTIC + OVL_ART * $10000 + (gui_nt_icons - OVL_BASE) * 1   ; the Art
+                                        ; overlay's image in attic (lib/gui/nticons.asm)
+GUI_SKIN_FAR    = 1                     ; and the skins' tables (lib/gui/skins.asm)
+GUI_SKIN_ATTIC  = OVL_ATTIC + OVL_ART * $10000 + (gui_skins - OVL_BASE) * 1
         .cerror GUI_LONG && GUI_LONG + GUI_LONGN * GUI_LONGMAX > $fffa, "the long text boxes run into the vectors"
 UNPACK_BUF      = $40000                ; boot only
 
@@ -345,6 +350,8 @@ ovl0_end:
         .logical OVL_BASE
         .include "picture.asm"
         .include "canvas.asm"
+        .include "lib/gui/nticons.asm"  ; (data only: lib/gui reads it from attic, GUI_NT_FAR)
+        .include "lib/gui/skins.asm"    ; (data only: gui_set_skin copies from attic)
 ovl1_end:
         .cerror * > OVL_END, format("overlay 1 is too big: to $%04x", *)
         .endlogical
