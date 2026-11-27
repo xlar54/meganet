@@ -5767,8 +5767,7 @@ l_mn_update:
         lda l_md_hov                    ; (keys move it instead)
 +       cmp l_md_hov
         beq +
-        sta l_md_hov
-        jsr l_md_draw
+        jsr l_md_hover
 +       lda ev_type
         cmp #EV_DOWN
         beq _down
@@ -5865,10 +5864,26 @@ _key:   lda ev_key
         dec a
 +       cmp #$ff
         beq _none
-_hov:   sta l_md_hov
-        jsr l_md_draw
+_hov:   jsr l_md_hover
         clc
         rts
+
+; the highlight to row A ($ff none): only the row it leaves and the row it lands on are drawn
+; again (the whole drop-down redrawn flickered as the pointer moved)
+l_md_hover:
+        ldx l_md_hov
+        sta l_md_hov
+        phx
+        jsr d6_clip_all
+        pla
+        cmp #$ff
+        beq +
+        jsr l_md_row
++       lda l_md_hov
+        cmp #$ff
+        beq +
+        jsr l_md_row
++       rts
 
 s_gui_window:   .null "Window"
 
@@ -7567,30 +7582,41 @@ l_dd_inner:
         sta gr_y1+1
         rts
 
+; the whole pop-up; l_dd_draw2 with l_dd_part 1: only rows l_dd_a and l_dd_b (the
+; highlight moving: each drawn on its own background, nothing else, so no flicker)
 l_dd_draw:
+        lda #0
+        sta l_dd_part
+l_dd_draw2:
         jsr d6_clip_all
         jsr l_dd_inner
+        lda l_dd_part
+        bne +
         lda gs+GS_INK
         tax
         jsr l_gd_edges
-        jsr l_gd_shrink
++       jsr l_gd_shrink
+        lda l_dd_part
+        bne +
         lda gs+GS_PAPER
         jsr l_gd_fill
-        ldy l_gb_t
++       ldy l_gb_t
         lda l_dd_vis
         sta l_gb_vl
         lda gb_n,y                      ; a scroll bar if they don't all fit
         cmp l_dd_vis
-        beq +
-        bcc +
+        beq _nosb
+        bcc _nosb
+        lda l_dd_part
+        bne _sbw
         jsr l_sb_draw
-        sec
+_sbw:   sec
         lda gr_x1
         sbc #GUI_SB_W
         sta gr_x1
-        bcs +
+        bcs _nosb
         dec gr_x1+1
-+       jsr l_gd_clip
+_nosb:  jsr l_gd_clip
         lda #6
         sta l_gb_sh
         lda #0
@@ -7605,15 +7631,18 @@ _r:     ldy l_gb_t
         lda l_gb_k
         cmp gb_n,y
         bcs _done
-        jsr l_gb_get
+        ldx l_dd_part                   ; (only the two rows?)
+        beq +
+        cmp l_dd_a
+        beq +
+        cmp l_dd_b
+        bne _next
++       jsr l_gb_get
         lda gs+GS_INK
         sta gt_fg
         lda #$ff
         sta gt_bg
-        lda l_gb_k
-        cmp l_dd_hov
-        bne _t
-        jsr l_gb_rowy                   ; the lit row: white on navy
+        jsr l_gb_rowy                   ; the row's own background
         lda gr_x0
         sta d6_x
         lda gr_x0+1
@@ -7630,13 +7659,20 @@ _r:     ldy l_gb_t
         lda #0
         sta d6_y+1
         sta d6_y1+1
-        lda #GC_TITLE
-        sta d6_col
-        jsr d6_fill
-        lda gs+GS_SELFG
+        lda gs+GS_PAPER
+        ldx l_gb_k
+        cpx l_dd_hov
+        bne +
+        lda gs+GS_SELFG                 ; the lit row: white on navy
         sta gt_fg
+        lda #GC_TITLE
+        bra _fill
++       ldx l_dd_part                   ; (a whole redraw filled them all already)
+        beq _t
+_fill:  sta d6_col
+        jsr d6_fill
 _t:     jsr l_gb_text
-        inc l_gb_k
+_next:  inc l_gb_k
         inc l_gb_e
         bra _r
 _done:  jmp d6_clip_all
@@ -7700,8 +7736,13 @@ l_dd_update:
         beq +
         cmp l_dd_hov
         beq +
+        ldx l_dd_hov                    ; only the old row and the new one
+        stx l_dd_a
         sta l_dd_hov
-        jsr l_dd_draw
+        sta l_dd_b
+        lda #1
+        sta l_dd_part
+        jsr l_dd_draw2
 +       lda ev_type
         cmp #EV_DOWN
         bne _no
@@ -7812,6 +7853,9 @@ l_dd_gs:        .byte $ff               ; the drop-down whose pop-up is open, $f
 l_dd_vis:       .byte 0
 l_dd_h:         .byte 0
 l_dd_hov:       .byte 0
+l_dd_part:      .byte 0                 ; l_dd_draw2: 1 = rows l_dd_a and l_dd_b only
+l_dd_a:         .byte 0
+l_dd_b:         .byte 0
 l_dd_y:         .byte 0
 dd_x0:          .word 0
 dd_x1:          .word 0
