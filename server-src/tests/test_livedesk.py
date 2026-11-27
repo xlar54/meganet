@@ -1,6 +1,7 @@
 """The live desktop (livedesk.py): the ticker, who's online, and the icons' badges."""
 
 import time
+import unittest
 
 from meganet import livedesk
 from meganet.account import WIN_ACCOUNT
@@ -101,3 +102,20 @@ class LiveDeskTest(ServerTest):
     def test_count_text(self):
         self.assertEqual([livedesk.count_text(n) for n in (0, 1, 9, 10, 250)],
                          ["", "1", "9", "10+", "10+"])
+
+
+class ClockTest(unittest.TestCase):
+    def test_clock_text(self):
+        from meganet.livedesk import clock_text
+        import calendar
+        when = calendar.timegm((2026, 1, 12, 14, 5, 59, 0, 0, 0))
+        self.assertEqual(clock_text(when), "Jan 12, 2026 14:05 UTC")
+
+
+class ClockSessionTest(ServerTest):
+    async def test_sent_at_sign_on_to_new_clients(self):
+        a = await self.signed_on("alice", build=7)
+        await a.wait_for(lambda: a.desk_clock, "the clock")
+        self.assertTrue(a.desk_clock.endswith(" UTC"))
+        b = await self.signed_on("bob", build=6)
+        self.assertIsNone(b.desk_clock)

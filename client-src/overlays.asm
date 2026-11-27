@@ -67,6 +67,8 @@ far_desk_line:  #FAR OVL_UI, pm_desk_line
         rts
 far_desk_badge: #FAR OVL_UI, pm_desk_badge
         rts
+far_desk_clock: #FAR OVL_UI, pm_desk_clock
+        rts
 far_desk_draw:  #FAR OVL_UI, desk_draw        ; (login.asm's desktop hook, signed on)
         rts
 

@@ -213,6 +213,7 @@ class FakeClient:
         self.ticker = None       # the live desktop (livedesk.py): S.TICKER's text,
         self.desk_line = None    # S.DESK_LINE's,
         self.badges = {}         # S.DESK_BADGE: slot -> text (only the ones showing)
+        self.desk_clock = None   # S.DESK_CLOCK's
         self.events = []         # ("open" / "close" / "icon", window title or slot), in order
         self.storage = FakeStorage()   # drives 8-11 and an SD card (the File Library)
         self.caps = 0            # what send_hello said this client can do
@@ -563,6 +564,9 @@ class FakeClient:
         elif t == S.DESK_LINE:
             self.desk_line = r.str()
             assert len(self.desk_line) <= DESK_LINE_MAX, "desktop line too long"
+        elif t == S.DESK_CLOCK:
+            assert self.build >= 7, "S.DESK_CLOCK for a client that doesn't know it"
+            self.desk_clock = r.str()
         elif t == S.DESK_BADGE:
             slot, text = r.u8(), r.str()
             assert slot < DESK_SLOTS and len(text) <= BADGE_MAX, "bad badge"

@@ -216,6 +216,9 @@ class S(IntEnum):
     FONT = 0x3C          # 768 bytes: the GUI's font, ASCII 32-127, 8 bytes a glyph (bit 7 the
                          # left pixel); it draws everything again (clients from
                          # fonts.FONT_BUILD; older ones ignore it. meganet/fonts/)
+    DESK_CLOCK = 0x3D    # str text  (the date and time, "Jan 12, 2026 14:05 UTC": in the
+                         # ticker's tag, where older clients say NOW; sent when the minute
+                         # changes. Clients from DESK_CLOCK_BUILD; older ones ignore it)
     CANVAS_PEN = 0x31    # u8 mode (CanvasPen), u8 colour (a palette entry), u8 size (1-16):
                          # what the client draws at once while the mouse is held, before the
                          # server's CANVAS_RECT comes
@@ -397,6 +400,7 @@ ONLINE_DOT = "\x01"
 STATUS_DOT, AWAY_DOT = "\x01", "\x02"
 DOTS = STATUS_DOT + AWAY_DOT
 DOTS_BUILD = 7
+DESK_CLOCK_BUILD = 7     # S.DESK_CLOCK
 BADGE_MAX = 3            # S.DESK_BADGE: characters
 BADGE_DOT = "*"
 

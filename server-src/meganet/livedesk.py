@@ -5,6 +5,8 @@
     S.DESK_LINE   who's online, above it
     S.DESK_BADGE  numbers and dots on the desktop icons: new posts on Message Boards since you
                   last looked, people chatting, games waiting for a player, people online
+    S.DESK_CLOCK  the date and time (UTC) in the ticker's tag, each minute (clients from
+                  DESK_CLOCK_BUILD; older ones show NOW there)
 
 Each session is sent only what changed for it (what it was last sent is kept on the session).
 Events can be seen only by those who may see what they're about (a post in a forum you can't
@@ -21,7 +23,7 @@ import time
 
 from .presence import Presence
 from .protocol import (S, Writer, clean_text, TICKER_MAX, DESK_LINE_MAX, ONLINE_DOT, BADGE_MAX,
-                       BADGE_DOT, DESK_SLOTS)
+                       BADGE_DOT, DESK_SLOTS, DESK_CLOCK_BUILD)
 
 log = logging.getLogger("meganet")
 
@@ -155,6 +157,17 @@ class LiveDesk:
         self.send_badges(session)
         self.send_line(session)
         self.send_ticker(session)
+        self.send_clock(session)
+
+    def send_clock(self, session, now=None):
+        """The ticker tag's date and time, when its minute changed (run() looks every
+        REFRESH seconds: it's at most that late)."""
+        if (session.build or 0) < DESK_CLOCK_BUILD:
+            return
+        text = clock_text(now)
+        if text != getattr(session, "live_clock", None):
+            session.send(S.DESK_CLOCK, Writer().str(text))
+            session.live_clock = text
 
     def update_all(self):
         for s in self.screens.online():
@@ -182,6 +195,13 @@ class LiveDesk:
 
 
 BADGE_TOP = 9                # badges show 1-9, then "10+"
+
+
+def clock_text(now=None):
+    """ "Jan 12, 2026 14:05 UTC" """
+    t = time.gmtime(time.time() if now is None else now)
+    return "%s %d, %d %02d:%02d UTC" % (time.strftime("%b", t), t.tm_mday, t.tm_year,
+                                        t.tm_hour, t.tm_min)
 
 
 def count_text(n):

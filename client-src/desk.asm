@@ -9,6 +9,8 @@
 ;                 green dot, and the text after the first one is in the names' colour
 ;   S.DESK_BADGE  u8 slot, u8 n, text: on that desktop icon, at its picture's top right: ""
 ;                 none, "*" a green dot, else the text (up to 3 characters) on red
+;   S.DESK_CLOCK  u8 n, text: the date and time (UTC) in the ticker's red tag instead of NOW
+;                 (each minute); the tag widens to fit and the ticker starts after it
 ;
 ;   pm_ticker, pm_desk_line, pm_desk_badge   the messages (overlays.asm's far_ stubs)
 ;   desk_draw     login.asm's desktop hook, signed on: the line, the badges, the ticker
@@ -21,11 +23,13 @@
 S_TICKER        = $38
 S_DESK_LINE     = $39
 S_DESK_BADGE    = $3a
+S_DESK_CLOCK    = $3d
 
 TK_Y0           = 188                   ; the strip: rows 188-199
 TK_TY           = 190                   ; its text row
-TK_X            = 48                    ; the text's left edge (the NOW tag before it)
-TK_COLS         = (640 - TK_X) / 8      ; characters across
+TK_X            = 48                    ; the text's left edge with the NOW tag before it
+TK_COLS         = (640 - TK_X) / 8      ; characters across then (the most: a clock is wider)
+DK_CLOCK_MAX    = 24                    ; the tag's characters
 DL_Y            = 176                   ; the online line's row
 DK_SLOTS        = GUI_MAXICON
 DK_BMAX         = 3                     ; a badge's characters
@@ -37,12 +41,15 @@ dk_pos:         .byte 0                 ; the strip's first character, in that l
 dk_line:        .fill 81                ; S.DESK_LINE's
 dk_badge:       .fill DK_SLOTS * (DK_BMAX + 1)
 dk_win:         .fill TK_COLS + 1       ; the strip's characters, now
+dk_tx:          .word TK_X              ; the strip's left edge (after the tag)
+dk_cols:        .byte TK_COLS           ; its characters across
+dk_clock:       .text "NOW"             ; the tag's text: S.DESK_CLOCK's
+                .fill DK_CLOCK_MAX + 1 - 3
 dk_i:           .byte 0
 dk_j:           .byte 0
 dk_k:           .byte 0
 s_tk_sep:       .text "   *   "
 TK_SEPLEN       = * - s_tk_sep
-s_tk_now:       .null "NOW"
 
 ;---------------------------------------------------------------------------------------
 ; the messages
@@ -59,14 +66,7 @@ pm_ticker:
         inx
         bne -
 +       stx dk_tlen
-        txa
-        beq +
-        clc
-        adc #TK_SEPLEN
-        cmp #TK_COLS                    ; shorter than the strip: spaces after it, so it
-        bcs +                           ; crosses the strip rather than showing twice
-        lda #TK_COLS
-+       sta dk_loop
+        jsr dk_setloop
         lda #0
         sta dk_pos
         lda dk_k                        ; it comes or goes: the whole desktop; otherwise the
@@ -75,6 +75,54 @@ pm_ticker:
         bne _out
 +       jmp gui_redraw_later
 _out:   rts
+
+; dk_loop for the text and the strip's width
+dk_setloop:
+        lda dk_tlen
+        beq +
+        clc
+        adc #TK_SEPLEN
+        cmp dk_cols                     ; shorter than the strip: spaces after it, so it
+        bcs +                           ; crosses the strip rather than showing twice
+        lda dk_cols
++       sta dk_loop
+        rts
+
+; the tag's date and time: the strip starts after it (a character is 8 wide, the tag 24
+; more), and the desktop is drawn again
+pm_desk_clock:
+        ldx #0
+        jsr rd_str
+        ldx #0
+-       lda str_buf,x
+        sta dk_clock,x
+        beq +
+        inx
+        cpx #DK_CLOCK_MAX
+        bne -
+        lda #0
+        sta dk_clock,x
++       txa                             ; x = n * 8 + 24
+        asl
+        asl
+        asl
+        clc
+        adc #24
+        sta dk_tx
+        lda #0
+        sta dk_tx+1
+        stx dk_k                        ; columns = 80 - 3 - n
+        lda #77
+        sec
+        sbc dk_k
+        sta dk_cols
+        jsr dk_setloop
+        lda dk_pos                      ; (still inside the loop)
+        cmp dk_loop
+        bcc +
+        lda #0
+        sta dk_pos
++       jmp gui_redraw_later
 
 pm_desk_line:
         ldx #0
@@ -146,15 +194,21 @@ desk_draw:
         ldx #>2
         ldy #TK_Y0 + 2
         jsr dk_rect_xy0
-        lda #<(TK_X - 7)
-        ldx #>(TK_X - 7)
+        sec                             ; (to the strip's left edge - 7)
+        lda dk_tx
+        sbc #7
+        pha
+        lda dk_tx+1
+        sbc #0
+        tax
+        pla
         ldy #198
         jsr dk_rect_xy1
         lda #GC_RED
         jsr l_gd_fill
-        lda #<s_tk_now
+        lda #<dk_clock
         sta txt_ptr
-        lda #>s_tk_now
+        lda #>dk_clock
         sta txt_ptr+1
         lda #<8
         ldx #>8
@@ -220,7 +274,7 @@ _put:   ldx dk_i
         lda #0
         sta dk_j
 +       inx
-        cpx #TK_COLS
+        cpx dk_cols
         bne _ch
         lda #0
         sta dk_win,x
@@ -228,9 +282,9 @@ _put:   ldx dk_i
         sta txt_ptr
         lda #>dk_win
         sta txt_ptr+1
-        lda #<TK_X
+        lda dk_tx
         sta gt_x
-        lda #>TK_X
+        lda dk_tx+1
         sta gt_x+1
         lda #TK_TY
         sta gt_y
