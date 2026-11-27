@@ -51,8 +51,10 @@
   - [ ] Fonts on real hardware (Sans's 1-pixel strokes on a real monitor); more fonts
   - [ ] Next client release: the menu bar's "!" page alert is invisible in Dark between
         flashes (fixed in the source, found by check_colours.py)
-  - [ ] Before the next client feature: room in the resident part (about 350 bytes left at
-        2.3): move rarely used GUI code (the Pinstripe title bar, menu-bar icons) to overlays
+  - [x] Room in the resident part: the menu bar's pictures and the skins' tables live in the
+        Art overlay's image in attic (GUI_NT_FAR / GUI_SKIN_FAR): 1,244 bytes free (was 156)
+  - [ ] Text selection in text boxes: double-click a word, drag to select, right-click Cut /
+        Copy / Paste (the room for it is there now)
   - [ ] Skins on real hardware; check the Pinstripe screens not tried yet (lists, scroll
         bars, pressed buttons, check boxes, alerts, Paint, games)
   - [ ] Skins next: Mac-style X check boxes and round radio buttons, a pressed button drawn
