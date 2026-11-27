@@ -185,6 +185,7 @@ class Screens:
         "One moment..." window; then the welcome window, or (`welcome` False) `after()`: the
         sign-up wizard's "account set up" window, which shows the welcome after it."""
         session.send_skin()                   # (first: the rest is drawn in it)
+        session.send_font()
         self.send_menu(session)
         self.presence.show_icon(session)
         then = (lambda: self.welcome(session)) if welcome else after

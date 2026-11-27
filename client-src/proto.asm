@@ -232,7 +232,7 @@ _types: .byte S_HELLO, S_LOGIN_RESULT, S_WIN_OPEN, S_WIN_CLOSE, S_GADGET, S_SET_
         .byte S_SPRITE, S_SPRITE_MOVE, S_SPRITE_OFF
         .byte S_SID_PLAY, S_SID_STOP, S_SID_PAUSE
         .byte S_TICKER, S_DESK_LINE, S_DESK_BADGE
-        .byte S_SKIN
+        .byte S_SKIN, S_FONT
 _n = * - _types
 _jumps: .word pm_hello, pm_login, pm_win_open, pm_win_close, pm_gadget, pm_set_text
         .word pm_set_value, pm_focus, pm_alert, pm_win_done, pm_list_rows, pm_append
@@ -246,7 +246,7 @@ _jumps: .word pm_hello, pm_login, pm_win_open, pm_win_close, pm_gadget, pm_set_t
         .word pm_sprite, pm_sprite_move, pm_sprite_off                    ; (sprites.asm)
         .word pm_sid_play, pm_sid_stop, pm_sid_pause                      ; (sidplay.asm)
         .word far_ticker, far_desk_line, far_desk_badge                   ; (desk.asm: overlay)
-        .word pm_skin
+        .word pm_skin, pm_font
         .cerror (_jumps - _types) != _n, "a message without its handler"
 
 ; S.SKIN: u8 skin (lib/gui GUI_SKIN_*): the GUI's colours and shapes, everything drawn again
@@ -254,6 +254,33 @@ S_SKIN = $3b
 pm_skin:
         jsr rd_u8
         jmp gui_set_skin
+
+; S.FONT: 768 bytes, the GUI's font (ASCII 32-127, 8 bytes a glyph) over lib/font8.asm's;
+; everything drawn again. Any other length: ignored
+S_FONT = $3c
+pm_font:
+        lda pf_len                      ; (the type + 768: $0301)
+        cmp #1
+        bne _out
+        lda pf_len+1
+        cmp #3
+        bne _out
+        lda #<font8
+        sta tmp6
+        lda #>font8
+        sta tmp6+1
+        ldx #3                          ; three pages
+        ldy #0
+-       lda (pr_ptr),y
+        sta (tmp6),y
+        iny
+        bne -
+        inc pr_ptr+1
+        inc tmp6+1
+        dex
+        bne -
+        jmp gui_redraw_later
+_out:   rts
 
 ; S.RESOURCE_PACKED: u8 slot, u16 offset, the rest PackBits bytes (lib/gui/grid.asm)
 S_RESOURCE_PACKED = $2c

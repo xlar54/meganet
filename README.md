@@ -31,8 +31,14 @@ Status: early.
   back your card up before trying it.**
 - **Internet:** Areas > Internet lists services from outside MegaNet. The first is a text
   **Web Browser**: the server fetches the page and turns it into text with numbered links
-  (no JavaScript, no pictures); words in the address box search the web. It never opens
-  addresses on the server's own network. **News Feeds** reads RSS and Atom feeds as text
+  (no JavaScript, no pictures); words in the address box search the web. Forms work too: a
+  page's forms are listed after its links ("Form 1: Search", marked [Form 1] in the text),
+  and a click opens **Fill In**, a window of real text boxes, password boxes, text areas,
+  drop-downs and check boxes with the form's own buttons; it's sent as a browser would (GET
+  or POST, hidden fields included) and the answer comes up. Each browser window keeps the
+  sites' cookies while it's open, so simple sign-ins work; what's typed is never logged, and
+  a password going to a plain http address asks first. Forms that need JavaScript, and file
+  uploads, don't work. It never opens addresses on the server's own network. **News Feeds** reads RSS and Atom feeds as text
   (BBC, NPR, The Guardian, Ars Technica, Hacker News, Slashdot, NASA, Hackaday, Indie Retro
   News and more to start with; moderators add and remove them), and opens a story in the
   Web Browser.
@@ -102,6 +108,12 @@ Status: early.
   for night: flat charcoal windows, soft light grey text, a blue accent, rounded buttons, a
   near-black desktop and Pinstripe's flat icons). The server keeps it
   per member and sends it at sign-on; the sign-on screen itself is always Classic.
+- **Fonts:** My Account > Preferences > Font (since 2.4): **Classic** (the IBM CGA font the
+  client has built in) or **Sans** (a light, crisp sans-serif with 1-pixel strokes). The
+  fonts live on the server (`server-src/meganet/fonts/*.txt`, drawn as `#`/`.` pixel art)
+  and are sent to the client, so a new font or a better letter needs no client update: edit
+  or add a file (and list it in `fonts.FONTS`). `python private/tools/make_font.py out.png`
+  previews them at the MEGA65's pixel shape.
 - **Updates:** the client's version is `client-src/VERSION`, also on the disk as `VERSION`.
   - `build` is a whole number that the client and server compare.
   - `name` is what the Connect screen, the update window and the library show. It is

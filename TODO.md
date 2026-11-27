@@ -46,6 +46,9 @@
   - [x] Skin upkeep: the Message Boards icon's notes yellow in Dark (server; a test keeps the
         flat icons to colours every skin keeps); `tools/check_colours.py` in build.bat stops
         the build on hard-coded black / white / light grey in the GUI's drawing code
+  - [x] Fonts (2.4, build 6): My Account > Font, Classic or Sans; the server sends the font
+        (S.FONT), kept as pixel-art text files in server-src/meganet/fonts/
+  - [ ] Fonts on real hardware (Sans's 1-pixel strokes on a real monitor); more fonts
   - [ ] Next client release: the menu bar's "!" page alert is invisible in Dark between
         flashes (fixed in the source, found by check_colours.py)
   - [ ] Before the next client feature: room in the resident part (about 350 bytes left at
@@ -173,8 +176,12 @@
       text Web Browser (internet.web): pages as text with numbered links, search from the
       address box, Back, pages of 120 lines, private addresses refused, URLs in the Server
       Log. Tried in Xemu: mega65.org, a link, a DuckDuckGo search
-- [ ] Web Browser: forms (GET and POST: text boxes, check boxes, Submit), cookies per user
-      (sign-ins), a Home / bookmarks list, Find on the page, downloading a file into the
+- [x] Web Browser forms: Fill In (text, password, text areas, drop-downs, radio groups, check
+      boxes, the form's buttons), GET / POST (urlencoded, multipart), hidden fields, cookies
+      per browser window; nothing typed is logged; http passwords ask first. Tried in Xemu
+      over the bridge: FrogFind's search
+- [ ] Web Browser: forms with more fields than fit (a second page in Fill In), a form's
+      list row selected again after a new page loads, a Home / bookmarks list, Find on the page, downloading a file into the
       File Library or to the client's disks, reading a site's own "reader" markup better
       (Wikipedia's language list comes first)
 - [x] News Feeds (2026-11-21): Internet > News Feeds (internet/feeds.py, feedparse.py: RSS

@@ -9,7 +9,8 @@ protocol.MENU_MY_ACCOUNT), and the Reset Password dialog.
          balance while the window is open); on the right, Preferences: "Ring when Away" (the
          doorbell for new messages while Away: session.ring) and "Activity ticker" (the
          desktop's ticker: livedesk.py) and, for clients with skins, "Look" (a drop-down:
-         Classic or Pinstripe, protocol.Skin; saved and sent at once); a status line; Reset Password at the bottom left,
+         Classic, Pinstripe or Dark, protocol.Skin; saved and sent at once) and, for clients
+         from fonts.FONT_BUILD, "Font" (meganet/fonts; sent at once too); a status line; Reset Password at the bottom left,
          OK (default) and Cancel at the bottom right
     19 = Reset Password (modal): Current password, New password, Confirm; OK, Cancel
 
@@ -23,6 +24,7 @@ import textwrap
 import time
 
 from . import db as dbmod
+from . import fonts
 from . import karma
 from .protocol import WFlag, GFlag, clean_text, SKIN_NAMES
 from .ui import (add_buttons, closer, Window, Button, CheckBox, Label, TextBox, Password, DropDown,
@@ -207,6 +209,13 @@ class Account:
             win.look = win.add(DropDown(PREF_X + LOOK_X, y_look, PREF_W - LOOK_X - 8,
                                         list(SKIN_NAMES.values()),
                                         list(SKIN_NAMES).index(session.skin)))
+        # ... and under it the font (meganet/fonts), for clients that take one from the server
+        win.font = None
+        if session.fonts:
+            y_font = TOP + 4 + 4 * ROW + 6
+            win.add(Label(PREF_X + 8, y_font + 2, LOOK_X - 8, 10, "Font:"))
+            win.font = win.add(DropDown(PREF_X + LOOK_X, y_font, PREF_W - LOOK_X - 8,
+                                        fonts.NAMES, session.font))
         win.status = win.add(Label(LABEL_X, y, PREF_X - LABEL_X - 4, 10, status or ""))
         y = H - 2 - BUTTON_H
         win.add(Button(LABEL_X, y, 144, BUTTON_H, "Reset Password...", on_click=self._reset))
@@ -277,6 +286,13 @@ class Account:
                 session.send_skin()                         # (redrawn in it at once)
                 self.server.screens.desktop.reskin(session)
                 session.log("look: %s" % SKIN_NAMES[skin])
+        if win.font is not None and win.font.selected is not None:
+            font = win.font.selected
+            if font != session.font and 0 <= font < len(fonts.FONTS):
+                session.font = font
+                self.db.set_font(session.user_id, font)
+                session.send_font()                         # (redrawn in it at once)
+                session.log("font: %s" % fonts.NAMES[font])
         session.log("saved My Account")
         return win.close()
 

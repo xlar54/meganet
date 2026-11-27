@@ -33,6 +33,7 @@ except (ImportError, AttributeError):         # (Windows: only asyncio's buffer 
     _OUTQ = None
 
 from . import db as dbmod
+from . import fonts
 from . import karma
 from . import serverlog
 from .protocol import (TOAST_NO_SLOT, clean_text, S, C, Writer, Deframer, ProtocolError, VERSION, LOGIN_NEW_USER,
@@ -130,6 +131,7 @@ class Session:
         self.ring_away = True        # My Account's "Ring when I'm Away" (ring())
         self.show_ticker = True      # and its "Activity ticker" (livedesk.py)
         self.skin = 0                # and its "Look" (protocol.Skin; send_skin)
+        self.font = 0                # and its "Font" (meganet/fonts; send_font)
         self.sid_playing = None      # (key, song) of the SID tune it's playing (play_sid)
         self.sid_now = None          # and what SID Music says about it (sidlib.py)
         self.last_ring = -RING_GAP
@@ -336,6 +338,17 @@ class Session:
         """S.SKIN with this user's look (nothing to a client that doesn't know it)."""
         if self.skins:
             self.send(S.SKIN, Writer().u8(self.skin))
+
+    @property
+    def fonts(self):
+        """Whether this client takes its font from the server (My Account offers Font then)."""
+        return (self.build or 0) >= fonts.FONT_BUILD
+
+    def send_font(self):
+        """S.FONT with this user's font (nothing to a client that doesn't know it). Sent at
+        every sign-on, Classic too: the client may still show the last user's."""
+        if self.fonts:
+            self.send(S.FONT, Writer().bytes(fonts.font_bytes(self.font)))
 
     def play_sid(self, psid, song, key):
         """Play song `song` (0-based) of a checked tune (sidcheck.parse + check): its C64
@@ -594,6 +607,7 @@ class Session:
         self.ring_away = bool(row["ring_away"])
         self.show_ticker = bool(row["show_ticker"])
         self.skin = row["skin"] if row["skin"] in SKIN_NAMES else 0
+        self.font = row["font"] if 0 <= row["font"] < len(fonts.FONTS) else 0
         self.previous_login = self.server.db.record_login(self.user_id)
         self.load_permissions()
         self.log("signed on as %s (%s, build %s)%s" % (self.user, self.role, self.build,

@@ -380,6 +380,16 @@ The forced update (below) uses `FILE_BEGIN` instead of `SAVE_BEGIN`.
   Cancel (closes without saving) at the bottom right. New `users` columns (first_name, last_name, email, location,
   birthdate, about, last_login) are added to older databases with ALTER TABLE; an About Me
   saved by the older three-box form is kept and shown wrapped to the area's width.
+- **Fonts** (`S.FONT` `$3C`: 768 bytes; clients from build 6, `fonts.FONT_BUILD`): the GUI
+  font, ASCII 32-127, 8 bytes a glyph (bit 7 the left pixel), which the client copies over
+  its built-in one (`lib/font8.asm`, the IBM CGA font) and draws everything again
+  (`proto.asm` `pm_font`; any other length is ignored). The fonts are text files of pixel
+  art in `server-src/meganet/fonts/` (`classic.txt` is the built-in one, kept identical by a
+  test; `sans.txt` the light sans-serif), read at start-up and listed in `fonts.FONTS`.
+  My Account's Preferences has a "Font" drop-down under Look for clients from build 6; it's
+  saved in `users.font` (the index), sent at once, and at every sign-on right after the skin
+  (Classic too: the client may still show the previous user's). The sign-on screen is always
+  in the built-in font.
 - **Skins** (`protocol.Skin`, `S.SKIN` `$3B`: `u8 skin`; clients from build 5, `SKIN_BUILD`):
   the client's look. 0 Classic (grey 3D, navy title bars, black desktop) and 1 Pinstripe (a
   classic colour Mac style: pinstriped title bars on the front window with the title centred,
@@ -493,7 +503,16 @@ The forced update (below) uses `FILE_BEGIN` instead of `SAVE_BEGIN`.
 - **Internet** (`meganet/internet/`): Areas > Internet lists integrations, plugins found at
   start-up like games. The first is a text Web Browser: the server fetches pages (never on a
   private network), turns HTML into wrapped ASCII with numbered links, and shows it in a
-  TextView with the links in a ListBox. Later: forms, then a rendered-page viewer (a
+  TextView with the links in a ListBox. Forms (`webtext.Form` / `Field`, read wherever
+  they are on the page, hidden search boxes too; labels from `<label>`, aria-label,
+  placeholder or the words just before the field) come after the links in the list; a
+  click opens Fill In (`web.fill_in`: a modal window of TextBox / Password / TextArea /
+  DropDown (selects, radio groups) / CheckBox rows, as many as fit, then the form's first
+  three buttons and Cancel). `Form.request` builds the GET (the query replaced) or the POST
+  (urlencoded or multipart), hidden fields and the pressed button included; it's fetched
+  with the window's own cookie jar (`Tab.jar`) through `fetch_raw`, so the private-network
+  check applies to the action and its redirects. The Server Log gets "web: form POST
+  <action>" without the query or anything typed. Later: a rendered-page viewer (a
   headless browser's screenshots in an attic viewport, clicks sent back). The second is News
   Feeds (`internet/feeds.py`): RSS / Atom (`feedparse.py`) fetched the browser's way, a
   three-pane reader (feeds, stories, the picked story's summary), Open in Browser.

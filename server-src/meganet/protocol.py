@@ -213,6 +213,9 @@ class S(IntEnum):
                          # dot, otherwise the text, up to BADGE_MAX characters, on red)
     SKIN = 0x3B          # u8 skin (Skin): the client's GUI colours and shapes; it draws
                          # everything again (clients from SKIN_BUILD; older ones ignore it)
+    FONT = 0x3C          # 768 bytes: the GUI's font, ASCII 32-127, 8 bytes a glyph (bit 7 the
+                         # left pixel); it draws everything again (clients from
+                         # fonts.FONT_BUILD; older ones ignore it. meganet/fonts/)
     CANVAS_PEN = 0x31    # u8 mode (CanvasPen), u8 colour (a palette entry), u8 size (1-16):
                          # what the client draws at once while the mouse is held, before the
                          # server's CANVAS_RECT comes

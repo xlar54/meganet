@@ -4,6 +4,8 @@ of the windows the server has opened, the way the MEGA65 client will."""
 import asyncio
 import zlib
 
+from meganet import fonts
+
 from meganet.protocol import (SPRITES, SPRITE_W, SPRITE_H, SPRITE_COLOURS, Local, LocalStatus, LOCAL_SD, LOCAL_MAX, FILE_CHUNK, UP_CHUNK,
                               BROADCAST_MAX, DESK_SLOTS, DESK_ICON_W, DESK_ICON_H, DESK_LABEL_MAX,
                               TICKER_MAX, DESK_LINE_MAX, BADGE_MAX, SKIN_NAMES, SKIN_BUILD,
@@ -217,6 +219,7 @@ class FakeClient:
         self.build = 0           # and its build
         self.skin = None         # S.SKIN: the last skin sent
         self.skins = []          # and every one, in order
+        self.fonts = []          # S.FONT: every font sent (768 bytes each), in order
         self.resources = {}      # S.RESOURCE: slot -> 64 KB
         self.resource_bytes = 0  # how many came
         self.progress = []       # every progress bar value set, in order: (window title, %)
@@ -549,6 +552,11 @@ class FakeClient:
             self.skin = r.u8()
             assert self.skin in SKIN_NAMES, "skin %d" % self.skin
             self.skins.append(self.skin)
+        elif t == S.FONT:
+            assert self.build >= fonts.FONT_BUILD, "S.FONT for a client that doesn't know it"
+            data = r.rest()
+            assert len(data) == fonts.FONT_BYTES, "S.FONT of %d bytes" % len(data)
+            self.fonts.append(bytes(data))
         elif t == S.TICKER:
             self.ticker = r.str()
             assert len(self.ticker) <= TICKER_MAX, "ticker too long"
