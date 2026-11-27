@@ -427,3 +427,18 @@ class ActionTest(ChatBase):
         await alice.wait_for(lambda: "* bob waves to everyone" in self.lines(alice), "action")
         await self.say(bob, "/me")                                  # (nothing to do: as typed)
         await alice.wait_for(lambda: "bob: /me" in self.lines(alice), "plain")
+
+
+class MentionTest(ChatBase):
+    async def test_mention_rings(self):
+        from meganet.protocol import Sound
+        alice, bob = self.alice, self.bob
+        await self.enter(alice)
+        await self.enter(bob)
+        n = bob.sounds.count(Sound.DOORBELL)
+        await self.say(alice, "hey @Bob, look at this")
+        await bob.wait_for(lambda: bob.sounds.count(Sound.DOORBELL) == n + 1, "rung")
+        m = alice.sounds.count(Sound.DOORBELL)
+        await self.say(alice, "and @alice talks to herself")       # (not yourself)
+        await bob.wait_for(lambda: "alice: and @alice talks to herself" in self.lines(bob), "said")
+        self.assertEqual(alice.sounds.count(Sound.DOORBELL), m)

@@ -5,7 +5,8 @@ a time.
          who is here (a narrow list at the right, titled "+mod *mute ~away": "+" marks
          moderators and the Sysop (chat.moderate), "*" the muted, "~" anyone Away, in that
          order; sending a message brings them back to Available), a line to type ("/me
-         waves" says "* deft waves"), Send,
+         waves" says "* deft waves"; "@deft" rings deft's doorbell if deft is in the room),
+         Send,
          Rooms... (the close box leaves the room). Moderators (chat.moderate) also get a
          row of Kick, Mute / Unmute, Ban, Unban..., Karma +, Karma - (for the person picked
          in the list) under the conversation, and Topic (sets the line typed as the topic; nothing
@@ -29,6 +30,7 @@ Rooms:
 """
 
 import collections
+import re
 import time
 
 from . import db as dbmod
@@ -234,6 +236,15 @@ class Chat:
         for w in room.windows.values():
             w.add_line(when, line)
 
+    def mention(self, room, by, text):
+        """@deft in a message rings deft's doorbell, if deft is in the room (session.ring:
+        not while Away unless they said so, and once every few seconds at most)."""
+        names = {m.lower() for m in re.findall(r"@([A-Za-z0-9_.-]+)", text)}
+        names = {n.rstrip(".") for n in names}
+        for s in list(room.windows):
+            if s is not by and s.user.lower() in names:
+                s.ring()
+
     def refresh_people(self, room):
         for w in room.windows.values():
             w.fill_people()
@@ -432,6 +443,7 @@ class RoomWindow:
         else:
             line = "%s: %s" % (self.session.user, text)
         self.chat.say(self.room, line, keep=True)
+        self.chat.mention(self.room, self.session, text)
         s = self.session
         s.chat_lines += 1
         if s.chat_lines % karma.CHAT_LINES == 0:
