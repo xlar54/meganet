@@ -1,6 +1,7 @@
 """Chat rooms (one at a time, permanent and member rooms, private ones), moderation (kick,
 mute, ban, unban, topic, Karma +/-) and Karma Points (gains, losses, alerts, User Editor)."""
 
+import asyncio
 import time
 
 from meganet import karma
@@ -361,3 +362,33 @@ class AwayTest(ChatBase):
         await alice.wait_for(lambda: self.people(alice) == ["+alice", "~bob"], "auto")
         await self.say(bob, "here")
         await alice.wait_for(lambda: self.people(alice) == ["+alice", "bob"], "back again")
+
+
+class HistoryTest(ChatBase):
+    """A room's last messages greet whoever comes in."""
+
+    async def test_last_messages_on_joining(self):
+        from meganet import chat as chatmod
+        alice, bob = self.alice, self.bob
+        await self.enter(alice)
+        for i in range(chatmod.HISTORY + 3):
+            await self.say(alice, "line %d" % i)
+        await alice.wait_for(lambda: "alice: line %d" % (chatmod.HISTORY + 2)
+                             in self.lines(alice), "said")
+        await self.enter(bob)
+        await bob.wait_for(lambda: "* bob has entered the room" in self.lines(bob), "in")
+        lines = [x for x in self.lines(bob) if x]
+        self.assertEqual(lines[0], "alice: line 3")                  # the last HISTORY only
+        self.assertEqual(lines[chatmod.HISTORY - 1], "alice: line %d" % (chatmod.HISTORY + 2))
+        self.assertEqual(lines[-1], "* bob has entered the room")
+        self.assertNotIn("* alice has entered the room", lines)     # (comings aren't kept)
+        # the Lobby keeps it when it empties
+        bob.close_box(WIN_ROOM)
+        alice.close_box(WIN_ROOM)
+        for _ in range(250):                                         # (nothing comes to wait on)
+            if not self.server.screens.chat.where:
+                break
+            await asyncio.sleep(0.02)
+        self.assertFalse(self.server.screens.chat.where, "empty")
+        await self.enter(bob)
+        await bob.wait_for(lambda: "alice: line 4" in self.lines(bob), "still there")

@@ -27,6 +27,7 @@ Rooms:
   (admin.users) acting on a moderator who isn't. Each costs the user Karma Points (karma.py).
 """
 
+import collections
 import time
 
 from . import db as dbmod
@@ -45,6 +46,7 @@ WIN_UNBAN = 27
 WIN_DELETE_ROOM = 50             # "Delete the room X?" (ui.confirm)
 TITLE = "Chat Rooms"
 RATES_PER_DAY = 2                # Karma +/- one moderator may give one user a day
+HISTORY = 20                     # messages a room keeps for whoever comes in next
 
 
 def refuse(session, key):
@@ -91,6 +93,7 @@ class Chat:
         self.where = {}                  # session -> Room
         self.lists = {}                  # session -> RoomList
         self.bans = {}                   # room key -> {user_id}
+        self.history = {}                # room key -> its last HISTORY messages, (when, line)
 
     @property
     def db(self):
@@ -123,6 +126,7 @@ class Chat:
             return
         if not room.permanent:
             self.bans.pop(room.key, None)
+            self.history.pop(room.key, None)     # (a permanent room's stays for the next)
         del self.rooms[room.key]
 
     def changed(self):
@@ -218,11 +222,16 @@ class Chat:
 
     # ---- talking ----
 
-    def say(self, room, line):
+    def say(self, room, line, keep=False):
         """A line for everyone in the room, after a blank line (so each message stands apart;
-        not before the first)."""
+        not before the first). keep: a message, kept in the room's history (comings and
+        goings aren't) for whoever comes in next."""
+        when = time.time()
+        if keep:
+            self.history.setdefault(room.key, collections.deque(maxlen=HISTORY)).append(
+                (when, line))
         for w in room.windows.values():
-            w.view.append_spaced(line)
+            w.add_line(when, line)
 
     def refresh_people(self, room):
         for w in room.windows.values():
@@ -273,15 +282,18 @@ class RoomWindow:
         self.people = []                 # list row -> session
         self.picked = None               # the session picked in the list
         self.win = None
-        self.lines = []
+        self.entries = []                # (when, line): what its conversation shows
 
     @property
     def mod(self):
         return self.session.can(MODERATE)
 
     def show(self, keep=False):
-        """Send the window (keep: with the conversation so far, after a permissions change)."""
-        lines = self.view.lines if keep and self.win is not None else []
+        """Send the window: keep, with the conversation so far (after a permissions change);
+        else new, starting with the room's last messages."""
+        if not (keep and self.win is not None):
+            self.entries = list(self.chat.history.get(self.room.key, ()))
+        lines = self.conversation()
         room, mod = self.room, self.mod
         # moderators' extra row comes out of the conversation's height (the client's windows
         # are at most CLIENT_MAX_H high)
@@ -322,6 +334,23 @@ class RoomWindow:
         win.show(self.session)
         self.entry.focus()               # type straight away
         return self
+
+    def render(self, when, line):
+        return line
+
+    def conversation(self):
+        """The lines its view shows: each entry, a blank line between them."""
+        out = []
+        for when, line in self.entries:
+            if out:
+                out.append("")
+            out.append(self.render(when, line))
+        return out
+
+    def add_line(self, when, line):
+        self.entries.append((when, line))
+        del self.entries[:-TextView.KEEP_LINES // 2]
+        self.view.append_spaced(self.render(when, line))
 
     def topic_text(self):
         return ("Topic: %s" % self.room.topic) if self.room.topic else (
@@ -382,7 +411,7 @@ class RoomWindow:
         self.entry.set_text("")
         if self.session.status == presence.AWAY:          # talking: they're back
             self.chat.server.screens.presence.set(self.session, presence.AVAILABLE)
-        self.chat.say(self.room, "%s: %s" % (self.session.user, text))
+        self.chat.say(self.room, "%s: %s" % (self.session.user, text), keep=True)
         s = self.session
         s.chat_lines += 1
         if s.chat_lines % karma.CHAT_LINES == 0:
