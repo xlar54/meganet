@@ -15,6 +15,7 @@ import traceback
 
 from . import __version__
 from . import games
+from . import watchdog
 from .db import Database, read_motd_file
 from .games.lobby import GameLobby
 from .screens import Screens
@@ -73,6 +74,7 @@ class Server:
         self._away = asyncio.create_task(self.screens.presence.run())     # Auto-Away
         self._bank = asyncio.create_task(self.screens.bank.run())         # an hour online
         self._live = asyncio.create_task(self.screens.live.run())         # badges, who's on
+        self._dog = asyncio.create_task(watchdog.run())                   # systemd's watchdog
         return self._server.sockets[0].getsockname()[1]
 
     async def serve_forever(self):
@@ -81,7 +83,7 @@ class Server:
 
     async def stop(self):
         for task in (getattr(self, "_away", None), getattr(self, "_bank", None),
-                     getattr(self, "_live", None)):
+                     getattr(self, "_live", None), getattr(self, "_dog", None)):
             if task:
                 task.cancel()
         for s in list(self.sessions):
