@@ -75,7 +75,7 @@ class BrowserTest(ServerTest):
                             if s.name == "Web Browser")
         self.fetched = []
 
-        def fake_fetch(url):
+        def fake_fetch(url, **kw):
             self.fetched.append(url)
             if "private" in url:
                 raise webtext.WebError("private.example is on a private network: it can't "

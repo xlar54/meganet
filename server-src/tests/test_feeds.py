@@ -140,7 +140,7 @@ class FeedsTest(ServerTest):
         # a story opens in the Web Browser (stubbed too)
         browser = next(s for s in self.server.screens.internet.services if s.name == "Web Browser")
         opened = []
-        browser.fetch = lambda url: (opened.append(url),
+        browser.fetch = lambda url, **kw: (opened.append(url),
                                      webtext.Page(url, "Story", ["The whole story."], []))[1]
         a.select(w.id, gid(w, Kind.LISTBOX, 0), 0)
         await a.wait_for(lambda: self.head(w).startswith("Retro Daily"), "back")
