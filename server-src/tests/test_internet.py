@@ -29,8 +29,8 @@ class WebTextTest(unittest.TestCase):
         self.assertEqual(page.title, "A Test Page")
         self.assertEqual(page.paragraphs, [
             "HELLO", "",
-            'Some bold text with a link to next[1] and "quotes" & cafe.', "",
-            "* one", "* two other[2]", "",
+            'Some bold text with a \x03link to next\x04[1] and "quotes" & cafe.', "",
+            "* one", "* two \x03other\x04[2]", "",
             "nothingtop",                        # (no numbers: not links to follow)
             "",
             "  keep", "    this", "",
@@ -155,3 +155,15 @@ class BrowserTest(ServerTest):
         self.server.screens.internet.open(self.server.find_user("bob"))
         await b.wait_for(lambda: b.alerts, "refused")
         self.assertNotIn(WIN_INTERNET, b.windows)
+
+
+class LinkMarksTest(unittest.TestCase):
+    """Links' text marked for the client's blue (LINK_ON / LINK_OFF), wrapped with care."""
+
+    def test_wrap_links_reopens(self):
+        on, off = "\x03", "\x04"
+        lines = webtext.wrap_links(["see " + on + "a long link text that wraps" + off + "[1] end"], 16)
+        self.assertTrue(all(len(x) <= 16 for x in lines), lines)    # (client won't re-wrap)
+        self.assertTrue(lines[1].startswith(on), lines)               # (still blue)
+        self.assertEqual(webtext.plain(" ".join(lines)).split(),
+                         "see a long link text that wraps[1] end".split())

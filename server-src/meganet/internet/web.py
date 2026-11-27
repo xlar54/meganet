@@ -18,7 +18,7 @@ import asyncio
 import http.cookiejar
 
 from .. import permissions
-from ..protocol import GFlag, WFlag, CLIENT_MAX_H
+from ..protocol import GFlag, WFlag, CLIENT_MAX_H, LINKS_BUILD
 from ..ui import (Window, Label, TextBox, Password, TextView, TextArea, ListBox, DropDown,
                   CheckBox, Button, MARGIN)
 from . import webtext
@@ -120,6 +120,8 @@ class WebBrowser(Integration):
         else:
             tab.title.set_text((page.title if page else "Web Browser")[:TEXT_W // 8])
         part = tab.lines[tab.at:tab.at + PAGE_LINES]
+        if (tab.session.build or 0) < LINKS_BUILD:           # (older clients: no blue links)
+            part = [webtext.plain(line) for line in part]
         if page and page.note and tab.at + PAGE_LINES >= len(tab.lines):
             part = part + ["", page.note]
         tab.view.set_lines(part, top=True)
@@ -183,7 +185,8 @@ class WebBrowser(Integration):
         tab.history.append((tab.page, tab.lines, tab.at))
         del tab.history[:-HISTORY]
         tab.page = page
-        tab.lines = webtext.wrap(page.paragraphs, self.columns(tab)) or ["(This page is empty.)"]
+        tab.lines = (webtext.wrap_links(page.paragraphs, self.columns(tab))
+                     or ["(This page is empty.)"])
         tab.at = 0
         self.set_address(tab, page.url)
         self.show(tab)

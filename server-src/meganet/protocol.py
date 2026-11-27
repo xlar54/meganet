@@ -400,6 +400,11 @@ ONLINE_DOT = "\x01"
 STATUS_DOT, AWAY_DOT = "\x01", "\x02"
 DOTS = STATUS_DOT + AWAY_DOT
 DOTS_BUILD = 7
+# A link's text in a text view (the Web Browser): LINK_ON before it, LINK_OFF after; the
+# client draws it blue and takes no room for them (lib/gui gui_text). Clients from LINKS_BUILD
+LINK_ON, LINK_OFF = "\x03", "\x04"
+LINKS_BUILD = 7
+MARKS = DOTS + LINK_ON + LINK_OFF        # what clean_text(marks=True) keeps
 DESK_CLOCK_BUILD = 7     # S.DESK_CLOCK
 BADGE_MAX = 3            # S.DESK_BADGE: characters
 BADGE_DOT = "*"
@@ -482,7 +487,7 @@ def clean_text(s, marks=False):
     the status dots (STATUS_DOT, AWAY_DOT) kept too (list rows and labels the server
     builds; clients before DOTS_BUILD show them as spaces)."""
     s = "" if s is None else str(s)
-    return "".join(ch if " " <= ch <= "~" or (marks and ch in DOTS) else "?"
+    return "".join(ch if " " <= ch <= "~" or (marks and ch in MARKS) else "?"
                    for ch in s)[:255]
 
 

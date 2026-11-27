@@ -911,12 +911,24 @@ l_gd_strlen:
 ; text at any pixel (whole characters inside the clip rectangle)
 ;=======================================================================================
 gui_text:
+        lda gt_fg                       ; (a link's colour ends with the text)
+        sta l_gt_ink
         ldy #0
 _c:     cpy gt_n
         beq _done
         lda (txt_ptr),y
         beq _done
-        ldx gt_pw
+        cmp #3                          ; 3: a link's text starts (blue), 4: it ends. No
+        bne +                           ; room taken
+        lda #GC_BLUE
+        bra _fg
++       cmp #4
+        bne +
+        lda l_gt_ink
+_fg:    sta gt_fg
+        iny
+        bra _c
++       ldx gt_pw
         beq +
         lda #'*'
 +       phy
@@ -924,7 +936,10 @@ _c:     cpy gt_n
         ply
         iny
         bra _c
-_done:  rts
+_done:  lda l_gt_ink
+        sta gt_fg
+        rts
+l_gt_ink:       .byte 0
 
 ; character A at (gt_x, gt_y); gt_x moves on 8
 l_gd_char:

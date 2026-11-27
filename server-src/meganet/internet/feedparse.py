@@ -10,7 +10,7 @@ import email.utils
 import re
 import xml.etree.ElementTree as ET
 
-from .webtext import WebError, ascii_text, html_to_page
+from .webtext import WebError, ascii_text, html_to_page, plain
 
 MAX_ITEMS = 50                   # items kept from a feed
 SUMMARY_MAX = 1500               # characters of an item's summary
@@ -72,7 +72,7 @@ def summary_text(markup, link):
     """An item's description or content (HTML or plain) -> paragraphs, cut at SUMMARY_MAX."""
     if not markup.strip():
         return []
-    paras = [re.sub(r"\[\d+\]", "", p).rstrip()     # (no [n] link numbers: no links here)
+    paras = [re.sub(r"\[\d+\]", "", plain(p)).rstrip()   # (no links here: no [n], no blue)
              for p in html_to_page(markup, link or "about:blank").paragraphs]
     out, n = [], 0
     for p in paras:

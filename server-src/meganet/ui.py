@@ -442,6 +442,7 @@ class TextView(Gadget):
     """Scrolling read-only text: chat, articles, the message of the day. append() adds a line
     at the bottom. The client word-wraps each line to the view's width (columns()), keeps the
     last CLIENT_LINES wrapped lines, and draws a scroll bar; an empty line is a blank line."""
+    MARKS = True            # (the Web Browser's links: protocol.LINK_ON)
     kind = Kind.TEXTVIEW
     KEEP_LINES = 200        # lines kept on the server (re-sent if the window is shown again)
     CLIENT_LINES = 128      # wrapped lines the client keeps
@@ -489,7 +490,7 @@ class TextView(Gadget):
         self.set_value(line)
 
     def _append(self, line):
-        self._send(S.APPEND, Writer().u8(self.window.win_id).u8(self.gid).str(line))
+        self._send(S.APPEND, Writer().u8(self.window.win_id).u8(self.gid).str(line, self.MARKS))
 
 
 class DropDown(ListBox):

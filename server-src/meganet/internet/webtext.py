@@ -20,6 +20,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from ..protocol import LINK_ON, LINK_OFF
+
 TIMEOUT = 15                     # seconds for the whole request
 MAX_BYTES = 1_000_000            # read at most this much of a page
 USER_AGENT = "MegaNet-TextBrowser/0.1 (MEGA65)"
@@ -492,7 +494,7 @@ class _Text(html.parser.HTMLParser):
 
     # paragraphs
     def flush(self, blank=False):
-        line = "".join(self.cur)
+        line = "".join(self.cur).replace(LINK_ON + LINK_OFF, "")
         if not self.pre:
             line = re.sub(r"\s+", " ", line).strip()
         if self.heading in ("h1", "h2") and line:
@@ -566,6 +568,7 @@ class _Text(html.parser.HTMLParser):
             href = (a.get("href") or "").strip()
             if href and not href.startswith(("javascript:", "#", "mailto:", "tel:")):
                 self.link = [unwrap_search_link(urllib.parse.urljoin(self.base, href)), []]
+                self.cur.append(LINK_ON)             # (its text blue on the client)
 
     def handle_endtag(self, tag):
         self._form_end(tag)
@@ -591,6 +594,7 @@ class _Text(html.parser.HTMLParser):
             href, parts = self.link
             self.link = None
             text = re.sub(r"\s+", " ", "".join(parts)).strip()
+            self.cur.append(LINK_OFF)
             if text:
                 self.links.append((ascii_text(text), href))
                 self.cur.append("[%d]" % len(self.links))
@@ -648,6 +652,30 @@ def html_to_page(text, url, note=None):
         paras.pop()
     title = ascii_text(re.sub(r"\s+", " ", p.title or "")).strip() or url
     return Page(url, title, paras, p.links, note, p.forms)
+
+
+def wrap_links(paragraphs, width):
+    """wrap(), for text with links marked (LINK_ON ... LINK_OFF): a link that goes on to the
+    next line starts it again (the client starts each line in the plain colour), and the
+    lines are a character shorter to leave room for that."""
+    out = []
+    for para in paragraphs:
+        on = False
+        for line in wrap([para], max(10, width - 1)):
+            if on and line:
+                line = LINK_ON + line
+            for ch in line:
+                if ch == LINK_ON:
+                    on = True
+                elif ch == LINK_OFF:
+                    on = False
+            out.append(line)
+    return out
+
+
+def plain(line):
+    """A line without the link marks (for clients before LINKS_BUILD)."""
+    return line.replace(LINK_ON, "").replace(LINK_OFF, "")
 
 
 def wrap(paragraphs, width):
