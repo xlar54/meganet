@@ -12,6 +12,7 @@ from meganet.protocol import Kind
 from meganet.screens import Screens, WIN_WELCOME, M_MOTD
 from meganet.server import Server
 from tests.test_roles import RolesBase, gadget_of, status_of
+from tests.test_server import ServerTest
 
 
 def view_lines(c):
@@ -29,8 +30,8 @@ class MotdTest(RolesBase):
         self.assertEqual(win.pos, (108, 23))
         self.assertEqual(ui.centre(416, 146), (108, 23))
         # the server's version, centred under the message
-        from meganet import __version__
-        self.assertTrue(any(g["text"] == "MegaNet server %s (protocol 1)" % __version__
+        from meganet.screens import server_version
+        self.assertTrue(any(g["text"] == "MegaNet server %s, protocol 1" % server_version()
                             for g in win.gadgets.values()))
         self.assertEqual(view_lines(self.bob), db.DEFAULT_MOTD)
         self.assertEqual(self.server.db.motd(), db.DEFAULT_MOTD)
@@ -176,3 +177,14 @@ class MotdFileTest(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AboutTest(ServerTest):
+    async def test_about_shows_both_versions(self):
+        from meganet.updates import BUILD_NAMES
+        c = await self.signed_on("alice", build=6)
+        c.pick("About MegaNet")
+        await c.wait_for(lambda: c.alerts, "the About box")
+        text = c.alerts[-1][1]
+        self.assertIn("Server %s" % BUILD_NAMES[max(BUILD_NAMES)], text)
+        self.assertIn("Your client: 2.4 (build 6)", text)

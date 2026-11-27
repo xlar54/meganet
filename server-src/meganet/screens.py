@@ -147,14 +147,37 @@ def is_admin(session):
 TITLE_NEEDS = {M_ADMIN: is_admin}     # titles shown only when this says so
 
 
+def server_version():
+    """The server's version: the newest client release it knows (updates.BUILD_NAMES: kept
+    up to date for the updates), and the git commit it was deployed from (DEPLOYED, next to
+    the code on the live server), e.g. "2.5 (370a95a)"."""
+    from .updates import BUILD_NAMES
+    name = BUILD_NAMES[max(BUILD_NAMES)]
+    try:
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(here, "DEPLOYED")) as f:
+            commit = f.read().split(",")[0].strip()
+        return "%s (%s)" % (name, commit[:16]) if commit else name
+    except OSError:
+        return name
+
+
+def client_version(session):
+    """The client's version from its HELLO's build: "2.4 (build 6)"."""
+    from .updates import build_name
+    if not session.build:
+        return "unknown"
+    return "%s (build %d)" % (build_name(session.build), session.build)
+
+
 def version_line():
     """The welcome window's version line."""
-    return "MegaNet server %s (protocol %d)" % (__version__, VERSION)
+    return "MegaNet server %s, protocol %d" % (server_version(), VERSION)
 
 
 def search_row(name, role, seen, joined):
     """A User Search row (and its heading): the columns line up in the client's font."""
-    return "%-16s %-10s %-16s %s" % (name[:16], role[:10], seen, joined)
+    return "%-11s %-10s %-16s  %s" % (name[:11], role[:10], seen, joined)
 
 
 def who_row(viewer, s):
@@ -428,8 +451,9 @@ class Screens:
 
     def about(self, session, item):
         session.alert("About MegaNet", "MegaNet: a graphical BBS for the MEGA65. Server %s, "
-                      "protocol version %d, %d signed on." % (__version__, VERSION,
-                                                              len(self.visible(session))))
+                      "protocol %d. Your client: %s. %d signed on." % (
+                          server_version(), VERSION, client_version(session),
+                          len(self.visible(session))))
 
     def open_who(self, session, item=None):
         win = Window("Who's Online", 632 - WIN_WHO_W - 8 - 2, 24, WIN_WHO_W, WIN_WHO_H,
