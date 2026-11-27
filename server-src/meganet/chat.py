@@ -328,7 +328,9 @@ class RoomWindow:
         self.entry = win.add(TextBox(8, y + 2, view_w - 62, 12, flags=GFlag.LONG))
         win.add(Button(8 + view_w - 56, y, 56, 16, "Send", GFlag.DEFAULT, on_click=self._send))
         win.add(Button(self.W - 8 - 88, y, 88, 16, "Rooms...", on_click=self._rooms))
-        self.status = win.add(Label(8, y + 18, self.W - 16, 10, "You are in %s." % room.name))
+        self.status = win.add(Label(8, y + 18, self.W - 8 - 136, 10, "You are in %s." % room.name))
+        win.add(CheckBox(self.W - 8 - 120, y + 17, 120, 12, "Times (UTC)",
+                         checked=self.session.chat_times, on_select=self._times))
         self.win = win
         self.buttons()
         win.show(self.session)
@@ -336,7 +338,20 @@ class RoomWindow:
         return self
 
     def render(self, when, line):
+        """12/27 14:00 - xlar54: Hello all! (UTC) with the Times box ticked."""
+        if self.session.chat_times:
+            return time.strftime("%m/%d %H:%M - ", time.gmtime(when)) + line
         return line
+
+    def _times(self, box, index, double):
+        """Times (UTC) ticked or not: kept for them, and the conversation drawn again."""
+        s = self.session
+        if bool(index) == s.chat_times:
+            return None
+        s.chat_times = bool(index)
+        self.chat.db.set_chat_times(s.user_id, s.chat_times)
+        self.view.set_lines(self.conversation())
+        return None
 
     def conversation(self):
         """The lines its view shows: each entry, a blank line between them."""

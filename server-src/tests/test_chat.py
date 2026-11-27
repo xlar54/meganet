@@ -392,3 +392,27 @@ class HistoryTest(ChatBase):
         self.assertFalse(self.server.screens.chat.where, "empty")
         await self.enter(bob)
         await bob.wait_for(lambda: "alice: line 4" in self.lines(bob), "still there")
+
+
+class TimesTest(ChatBase):
+    """Times (UTC): each message with its date and time, for those who tick it."""
+
+    async def test_times_box(self):
+        import re
+        alice, bob = self.alice, self.bob
+        await self.enter(alice)
+        await self.enter(bob)
+        await self.say(alice, "hello")
+        await bob.wait_for(lambda: "alice: hello" in self.lines(bob), "plain")
+        room = self.room(bob)
+        box = gadget_of(room, Kind.CHECKBOX)
+        bob.select(WIN_ROOM, box, 1)
+        stamp = re.compile(r"^\d\d/\d\d \d\d:\d\d - alice: hello$")
+        await bob.wait_for(lambda: any(stamp.match(x) for x in self.lines(bob)), "redrawn")
+        self.assertTrue(self.server.db.user("bob")["chat_times"])
+        await self.say(alice, "again")
+        await bob.wait_for(lambda: any(x.endswith(" - alice: again") for x in self.lines(bob)),
+                           "new lines too")
+        self.assertIn("alice: again", self.lines(alice))          # (alice didn't tick it)
+        bob.select(WIN_ROOM, box, 0)
+        await bob.wait_for(lambda: "alice: again" in self.lines(bob), "off again")

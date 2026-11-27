@@ -356,6 +356,8 @@ USER_COLUMNS = [("role_id", "INTEGER REFERENCES roles(id)"),
                 ("skin", "INTEGER NOT NULL DEFAULT 0"),
                 # My Account's "Font" (meganet/fonts: an index into FONTS, 0 the built-in one)
                 ("font", "INTEGER NOT NULL DEFAULT 0"),
+                # the chat room's "Times (UTC)" box: each message with its date and time
+                ("chat_times", "INTEGER NOT NULL DEFAULT 0"),
                 # the member who referred them (sign-up's "Referred by"), if any
                 ("referred_by", "INTEGER"),
                 # an admin locked it (User Editor > Lock): it can't sign on until unlocked
@@ -935,7 +937,7 @@ class Database:
     _USER_SQL = ("SELECT u.id, u.name, u.created, u.role_id, r.name AS role, u.first_name, "
                  "u.last_name, u.email, u.location, u.birthdate, u.about, u.last_login, "
                  "u.karma, u.tos_agreed, u.credits, u.ring_away, u.show_ticker, u.locked, "
-                 "u.referred_by, u.skin, u.font FROM users u "
+                 "u.referred_by, u.skin, u.font, u.chat_times FROM users u "
                  "LEFT JOIN roles r ON r.id = u.role_id ")
 
     def user(self, name=None, user_id=None):
@@ -1026,6 +1028,11 @@ class Database:
     def set_skin(self, user_id, skin):
         with self.conn:
             self.conn.execute("UPDATE users SET skin = ? WHERE id = ?", (int(skin), user_id))
+
+    def set_chat_times(self, user_id, on):
+        with self.conn:
+            self.conn.execute("UPDATE users SET chat_times = ? WHERE id = ?",
+                              (1 if on else 0, user_id))
 
     def set_font(self, user_id, font):
         with self.conn:
