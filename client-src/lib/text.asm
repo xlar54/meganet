@@ -221,8 +221,8 @@ l_txt_scroll:
         sta ptr2+3
         jsr l_txt_movelen
         jsr dma_copy_far
-        ; colour RAM ($FF80000)
-        lda tmp6
+        ; colour RAM ($FF80000). (Not tmp6 from above: dma_copy_far changes tmp6 and tmp7.)
+        lda text_cols
         sta ptr1
         lda #0
         sta ptr1+1
@@ -246,7 +246,7 @@ l_txt_scroll:
         sta tmp4
         lda l_txt_ptr+1
         sta tmp4+1
-        lda tmp6
+        lda text_cols
         sta tmp5
         lda #0
         sta tmp5+1
