@@ -177,8 +177,9 @@ def main(argv=None):
         server = Server(args.db, args.updates, args.motd, args.filelibs, args.galleries,
                         args.sidlibs)
         port = await server.start(args.host, args.port)
+        from .screens import server_version
         server.serverlog.write("MegaNet server %s listening on port %d (%d games)"
-                               % (__version__, port, len(server.games.classes)))
+                               % (server_version(), port, len(server.games.classes)))
         await server.serve_forever()
 
     try:
