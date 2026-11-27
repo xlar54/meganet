@@ -416,3 +416,14 @@ class TimesTest(ChatBase):
         self.assertIn("alice: again", self.lines(alice))          # (alice didn't tick it)
         bob.select(WIN_ROOM, box, 0)
         await bob.wait_for(lambda: "alice: again" in self.lines(bob), "off again")
+
+
+class ActionTest(ChatBase):
+    async def test_me(self):
+        alice, bob = self.alice, self.bob
+        await self.enter(alice)
+        await self.enter(bob)
+        await self.say(bob, "/me waves to everyone")
+        await alice.wait_for(lambda: "* bob waves to everyone" in self.lines(alice), "action")
+        await self.say(bob, "/me")                                  # (nothing to do: as typed)
+        await alice.wait_for(lambda: "bob: /me" in self.lines(alice), "plain")

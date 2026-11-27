@@ -4,7 +4,8 @@ a time.
     2  = the room you are in (titled with its name): the topic, the conversation (TextView),
          who is here (a narrow list at the right, titled "+mod *mute ~away": "+" marks
          moderators and the Sysop (chat.moderate), "*" the muted, "~" anyone Away, in that
-         order; sending a message brings them back to Available), a line to type, Send,
+         order; sending a message brings them back to Available), a line to type ("/me
+         waves" says "* deft waves"), Send,
          Rooms... (the close box leaves the room). Moderators (chat.moderate) also get a
          row of Kick, Mute / Unmute, Ban, Unban..., Karma +, Karma - (for the person picked
          in the list) under the conversation, and Topic (sets the line typed as the topic; nothing
@@ -426,7 +427,11 @@ class RoomWindow:
         self.entry.set_text("")
         if self.session.status == presence.AWAY:          # talking: they're back
             self.chat.server.screens.presence.set(self.session, presence.AVAILABLE)
-        self.chat.say(self.room, "%s: %s" % (self.session.user, text), keep=True)
+        if text.lower().startswith("/me ") and text[4:].strip():   # an action: * deft waves
+            line = "* %s %s" % (self.session.user, text[4:].strip())
+        else:
+            line = "%s: %s" % (self.session.user, text)
+        self.chat.say(self.room, line, keep=True)
         s = self.session
         s.chat_lines += 1
         if s.chat_lines % karma.CHAT_LINES == 0:
