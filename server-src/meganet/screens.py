@@ -148,6 +148,11 @@ def version_line():
     return "MegaNet server %s (protocol %d)" % (__version__, VERSION)
 
 
+def search_row(name, role, seen, joined):
+    """A User Search row (and its heading): the columns line up in the client's font."""
+    return "%-16s %-10s %-16s %s" % (name[:16], role[:10], seen, joined)
+
+
 def who_row(viewer, s):
     """Who's Online: the name and (Status); admins see the role too."""
     status = "(%s)" % LABELS[s.status]
@@ -448,14 +453,26 @@ class Screens:
 
     # ---- User Search ----
 
+    SEARCH_W, SEARCH_H = 480, 160
+
     def open_search(self, session, item=None):
-        win = Window("User Search", 140, 30, 360, 140,
-                     win_id=WIN_SEARCH)
+        """User Search: names, (roles for admins,) when they were last seen (UTC: "Online now"
+        while signed on and visible) and when they joined; Send Message... writes to the one
+        picked (Private Messages)."""
+        w, h = self.SEARCH_W, self.SEARCH_H
+        win = Window.centred("User Search", w, h, win_id=WIN_SEARCH)
         win.add(Label(8, 4, 48, 10, "Name:"))
-        win.find = win.add(TextBox(56, 2, 200, 12))
-        win.add(Button(264, 0, 88, 16, "Search", GFlag.DEFAULT, on_click=self._search))
-        win.count = win.add(Label(8, 22, 344, 10, "Type part of a name, or nothing for everyone."))
-        win.results = win.add(ListBox(8, 34, 344, 102))
+        win.find = win.add(TextBox(56, 2, 280, 12))
+        win.add(Button(w - 96, 0, 88, 16, "Search", GFlag.DEFAULT, on_click=self._search))
+        win.count = win.add(Label(8, 22, w - 16, 10, "Type part of a name, or nothing for everyone."))
+        admin = is_admin(session)
+        win.add(Label(8, 36, w - 16, 10, search_row("Name", "Role" if admin else "",
+                                                     "Last seen (UTC)", "Joined")))
+        win.results = win.add(ListBox(8, 48, w - 16, h - 72,
+                                      on_select=lambda g, i, d: self._search_pick(win, i, d)))
+        win.found = []
+        win.message_b = win.add(Button(w - 152, h - 20, 144, 16, "Send Message...",
+                                       GFlag.DISABLED, on_click=lambda b: self._search_mail(win)))
         win.show(session)
 
     def _search(self, button):
@@ -466,16 +483,36 @@ class Screens:
         rows = []
         admin = is_admin(button.session)     # (roles: admins only, as in Who's Online)
         for u in found[:SEARCH_MAX]:
-            since = time.strftime("%Y-%m-%d", time.localtime(u["created"]))
-            role = (u["role"] or "-")[:10] if admin else ""
-            rows.append("%-17s%-11s%s%s" % (u["name"], role, since,
-                                            " *" if u["name"].lower() in online else ""))
+            joined = time.strftime("%Y-%m-%d", time.gmtime(u["created"]))
+            seen = u["last_seen"] or u["last_login"]
+            if u["name"].lower() in online:
+                seen = "Online now"
+            else:
+                seen = time.strftime("%Y-%m-%d %H:%M", time.gmtime(seen)) if seen else "Never"
+            rows.append(search_row(u["name"], (u["role"] or "-") if admin else "", seen, joined))
+        win.found = [u["name"] for u in found[:SEARCH_MAX]]
+        win.message_b.enable(False)
         if not found:
             win.count.set_text("Nobody matches \"%s\"." % find[:20])
         else:
             more = " (first %d)" % SEARCH_MAX if len(found) > SEARCH_MAX else ""
-            win.count.set_text("%d found%s.  * = signed on now" % (len(found), more))
+            win.count.set_text("%d found%s." % (len(found), more))
         win.results.set_rows(rows)
+
+    def _search_pick(self, win, index, double):
+        if index is None or index >= len(win.found):
+            return None
+        win.message_b.enable(True)
+        if double:
+            return self._search_mail(win)
+        return None
+
+    def _search_mail(self, win):
+        """Send Message...: Private Messages' New Message, to the one picked."""
+        i = win.results.selected
+        if i is None or i >= len(win.found):
+            return None
+        return self.mail.compose(win.session, to=win.found[i])
 
     # ---- the welcome window ----
 
@@ -581,6 +618,8 @@ class Screens:
             self.refresh_who()
 
     def disconnected(self, session):
+        if session.user_id is not None:          # (User Search's "Last seen")
+            self.server.db.set_last_seen(session.user_id)
         self.chat.disconnected(session)
         self.admin.disconnected(session)
         self.mail.disconnected(session)

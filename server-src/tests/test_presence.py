@@ -61,7 +61,7 @@ class StatusTest(PresenceBase):
         carol.click_text(s.id, "Search")
         rows = lambda: s.gadgets[gadget_of(s, Kind.LISTBOX)]["rows"]
         await carol.wait_for(lambda: len(rows()) == 3, "everyone")
-        self.assertFalse(any(r.endswith(" *") for r in rows() if r.startswith(("alice", "bob"))))
+        self.assertFalse(any("Online now" in r for r in rows() if r.startswith(("alice", "bob"))))
         alice.pick_id(M_AVAILABLE)
         await bob.wait_for(lambda: "alice      (Available)" in self.who_rows(bob), "back")
 

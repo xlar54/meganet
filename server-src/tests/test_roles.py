@@ -305,7 +305,7 @@ class MenuTest(RolesBase):
         await self.bob.wait_for(lambda: win.gadgets[listbox]["rows"], "search results")
         rows = win.gadgets[listbox]["rows"]
         self.assertEqual(len(rows), 1, rows)
-        self.assertTrue(rows[0].startswith("alice") and rows[0].endswith(" *"), rows)
+        self.assertTrue(rows[0].startswith("alice") and "Online now" in rows[0], rows)
         self.assertNotIn("Sysop", rows[0], "roles: admins only (as in Who's Online)")
         self.bob.value(WIN_SEARCH, gadget_of(win, Kind.TEXTBOX), "zz")
         self.bob.click_text(WIN_SEARCH, "Search")
@@ -659,3 +659,36 @@ class DatabaseRolesTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SearchTest(RolesBase):
+    """User Search: last seen (UTC) and Send Message..."""
+
+    async def test_last_seen_and_send_message(self):
+        import asyncio
+        import re
+        d = self.server.db
+        d.set_user_role(d.user("bob")["id"], d.role_by_name("Member")["id"])  # (mail.use)
+        self.server.permissions_changed(user_id=d.user("bob")["id"])
+        carol = await self.signed_on("carol")
+        await carol.close()
+        for _ in range(250):                                 # (the server notices)
+            if self.server.find_user("carol") is None:
+                break
+            await asyncio.sleep(0.02)
+        bob = self.bob
+        bob.pick("User Search...")
+        win = await bob.wait_window("User Search")
+        lb = gadget_of(win, Kind.LISTBOX)
+        bob.click_text(WIN_SEARCH, "Search")
+        await bob.wait_for(lambda: len(win.gadgets[lb]["rows"]) == 3, "everyone")
+        rows = win.gadgets[lb]["rows"]
+        self.assertIn("Online now", rows[0])                         # alice
+        self.assertRegex(rows[2], r"^carol .* \d{4}-\d\d-\d\d \d\d:\d\d ")   # signed off
+        self.assertTrue(d.user("carol")["last_seen"])
+        self.assertFalse(bob.enabled(WIN_SEARCH, "Send Message..."))
+        bob.select(WIN_SEARCH, lb, 2)
+        await bob.wait_for(lambda: bob.enabled(WIN_SEARCH, "Send Message..."), "enabled")
+        bob.click_text(WIN_SEARCH, "Send Message...")
+        m = await bob.wait_window("New Message")
+        self.assertIn("carol", [g["text"] for g in m.gadgets.values()])
