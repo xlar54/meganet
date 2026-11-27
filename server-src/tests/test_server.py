@@ -131,7 +131,7 @@ class ChatTest(ServerTest):
         lobby = a.windows[WIN_LOBBY]
         kinds = {g["kind"]: gid for gid, g in lobby.gadgets.items()}
         view, people, entry = kinds[8], kinds[5], kinds[3]       # TEXTVIEW, LISTBOX, TEXTBOX
-        await a.wait_for(lambda: a.windows[WIN_LOBBY].gadgets[people]["rows"] == ["alice", "bob"],
+        await a.wait_for(lambda: a.windows[WIN_LOBBY].gadgets[people]["rows"] == ["+alice", "bob"],
                          "both in the user list")
 
         a.value(WIN_LOBBY, entry, "hello bob")
@@ -142,7 +142,7 @@ class ChatTest(ServerTest):
         self.assertEqual(a.windows[WIN_LOBBY].text(entry), "", "entry cleared for the sender")
 
         b.close_box(WIN_LOBBY)
-        await a.wait_for(lambda: a.windows[WIN_LOBBY].gadgets[people]["rows"] == ["alice"],
+        await a.wait_for(lambda: a.windows[WIN_LOBBY].gadgets[people]["rows"] == ["+alice"],
                          "bob gone from the list")
         self.assertIn("* bob has left the room", a.all_lines(WIN_LOBBY, view))
 

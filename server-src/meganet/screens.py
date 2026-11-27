@@ -331,6 +331,7 @@ class Screens:
         self.send_menu(session)
         self.presence.show_icon(session)
         self.refresh_who()
+        self.chat.status_changed(session)         # ("deft (away)" in the room's list)
         self.live.update_all()                    # (an Offline member leaves the line)
         self.pages.refresh_icons()                # (an offline admin isn't paged:
         self.pages.check_waiting()                # the last one going Offline drops pages)

@@ -54,8 +54,8 @@ class ChatBase(PagesBase):
         return None
 
     async def pick_person(self, c, name):
-        await c.wait_for(lambda: any(r.startswith(name) for r in self.people(c)), name)
-        i = next(i for i, r in enumerate(self.people(c)) if r.startswith(name))
+        await c.wait_for(lambda: any(r.lstrip("+*~").startswith(name) for r in self.people(c)), name)
+        i = next(i for i, r in enumerate(self.people(c)) if r.lstrip("+*~").startswith(name))
         c.select(WIN_ROOM, gadget_of(self.room(c), Kind.LISTBOX), i)
         await c.wait_for(lambda: status_of(self.room(c)).startswith(name + ": Karma"), "picked")
 
@@ -73,7 +73,7 @@ class RoomsTest(ChatBase):
         alice, bob = self.alice, self.bob
         await self.enter(bob)
         await self.enter(alice)
-        await bob.wait_for(lambda: self.people(bob) == ["alice", "bob"], "both in the Lobby")
+        await bob.wait_for(lambda: self.people(bob) == ["+alice", "bob"], "both in the Lobby")
         await self.say(bob, "hi")
         await alice.wait_for(lambda: "bob: hi" in self.lines(alice), "line")
         lines = self.lines(alice)                    # a blank line before each, but the first
@@ -95,7 +95,7 @@ class RoomsTest(ChatBase):
         await self.rooms(bob)
         await self.go_to(bob, "Secret", private=True, title="Secret")
         self.assertNotIn(WIN_ROOMS, bob.windows)
-        await alice.wait_for(lambda: self.people(alice) == ["alice"], "bob left the Lobby")
+        await alice.wait_for(lambda: self.people(alice) == ["+alice"], "bob left the Lobby")
         self.assertIn("* bob has left the room", self.lines(alice))
         # alice (moderator) sees it, marked; carol doesn't, but can go in by name
         await self.rooms(alice)
@@ -240,8 +240,13 @@ class ModerationTest(ChatBase):
         await bob.wait_for(lambda: status_of(self.room(bob)) == "You can't do that to alice.",
                            "protected")
         await self.pick_person(alice, "bob")
-        alice.click_text(WIN_ROOM, "Mute")
-        await alice.wait_for(lambda: "*bob" in self.people(alice), "admin over moderator")
+        self.assertTrue(alice.enabled(WIN_ROOM, "Kick"), "an admin over a moderator")
+        self.assertFalse(alice.enabled(WIN_ROOM, "Mute"), "but moderators can't be muted")
+        self.server.screens.chat.where[self.session("alice")].windows[
+            self.session("alice")]._mute(None)                    # (refused past the UI too)
+        await alice.wait_for(lambda: status_of(self.room(alice)) == "Moderators can't be muted.",
+                             "refused")
+        self.assertEqual(self.people(alice), ["+alice", "+bob"])
 
 
 class KarmaTest(ChatBase):
@@ -332,3 +337,27 @@ class BannedFromLobbyTest(ChatBase):
         bob.click_text(WIN_ROOMS, "Go")
         await bob.wait_for(lambda: status_of(w) == "You are banned from Lobby.", "told")
         self.assertNotIn(WIN_ROOM, bob.windows)
+
+
+class AwayTest(ChatBase):
+    """The room's "Here" list marks the Away; a chat message brings them back."""
+
+    async def test_away_shown_and_talking_brings_them_back(self):
+        from meganet import presence
+        alice, bob = self.alice, self.bob
+        await self.enter(bob)
+        await self.enter(alice)
+        await alice.wait_for(lambda: self.people(alice) == ["+alice", "bob"], "both")
+        bob_s = self.server.find_user("bob")
+        screens = self.server.screens
+        screens.presence.set(bob_s, presence.AWAY)              # (Status > Away: by hand)
+        await alice.wait_for(lambda: self.people(alice) == ["+alice", "~bob"], "away")
+        await self.say(bob, "back now")
+        await alice.wait_for(lambda: "bob: back now" in self.lines(alice), "the line")
+        await alice.wait_for(lambda: self.people(alice) == ["+alice", "bob"], "available")
+        self.assertEqual(bob_s.status, presence.AVAILABLE)
+        # Auto-Away shows too, and goes the same way
+        screens.presence.set(bob_s, presence.AWAY, auto=True)
+        await alice.wait_for(lambda: self.people(alice) == ["+alice", "~bob"], "auto")
+        await self.say(bob, "here")
+        await alice.wait_for(lambda: self.people(alice) == ["+alice", "bob"], "back again")

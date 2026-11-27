@@ -2,7 +2,9 @@
 a time.
 
     2  = the room you are in (titled with its name): the topic, the conversation (TextView),
-         who is here (a narrow list at the right; "*" marks the muted), a line to type, Send,
+         who is here (a narrow list at the right, titled "+mod *mute ~away": "+" marks
+         moderators and the Sysop (chat.moderate), "*" the muted, "~" anyone Away, in that
+         order; sending a message brings them back to Available), a line to type, Send,
          Rooms... (the close box leaves the room). Moderators (chat.moderate) also get a
          row of Kick, Mute / Unmute, Ban, Unban..., Karma +, Karma - (for the person picked
          in the list) under the conversation, and Topic (sets the line typed as the topic; nothing
@@ -20,7 +22,7 @@ Rooms:
 - Member rooms (chat.rooms) live only in memory and go when the last person leaves.
 - Either kind can be private: not listed (except to moderators), joined by typing its name.
 - Kick: out of the room (they may come back). Mute: no talking in that room until unmuted or
-  they leave. Ban: kicked and kept out until unbanned or the server restarts (a member room's
+  they leave (moderators and the Sysop can't be muted). Ban: kicked and kept out until unbanned or the server restarts (a member room's
   bans go with it). Moderators can't do these to other moderators, unless they are an admin
   (admin.users) acting on a moderator who isn't. Each costs the user Karma Points (karma.py).
 """
@@ -29,6 +31,7 @@ import time
 
 from . import db as dbmod
 from . import karma
+from . import presence
 from .bank import CHAT_MIN
 from . import permissions as perms
 from .protocol import WFlag, GFlag, clean_text, CLIENT_MAX_H
@@ -201,8 +204,9 @@ class Chat:
         if not session.can(USE):
             return self.kick(session)
         room = self.where.get(session)
-        if room is not None:                     # (the moderator buttons may come or go)
+        if room is not None:                     # (the moderator buttons may come or go,
             room.windows[session].show(keep=True)
+            self.refresh_people(room)            # and their "+" in everyone's list)
         rl = self.lists.get(session)
         if rl is not None and rl.win.shown:
             rl.show()
@@ -223,6 +227,17 @@ class Chat:
     def refresh_people(self, room):
         for w in room.windows.values():
             w.fill_people()
+
+    @staticmethod
+    def is_muted(room, session):
+        """Muted in `room`: moderators and the Sysop never are (even if muted before)."""
+        return session.user_id in room.muted and not session.can(MODERATE)
+
+    def status_changed(self, session):
+        """Someone went Away or came back: the "Here" list of their room says so."""
+        for room in list(self.rooms.values()):
+            if session in room.windows:
+                self.refresh_people(room)
 
     # ---- the room list ----
 
@@ -248,7 +263,7 @@ class RoomWindow:
     W, H = 624, 160
     H_MAX = CLIENT_MAX_H                 # (171: the moderators' window)
     VIEW_H = 112                         # the conversation and who's here
-    LIST_W = 112                         # who's here: a 10-character name and the "*" mark
+    LIST_W = 128                         # who's here: the marks (+ * ~) and a name, 16 in all
     MOD_ROW = 20                         # moderators: a row of buttons under the conversation
 
     def __init__(self, chat, room, session):
@@ -276,7 +291,7 @@ class RoomWindow:
                              win_id=WIN_ROOM, on_close=self._closed)
         lx = self.W - 8 - self.LIST_W                # the people list, at the right
         self.topic = win.add(Label(8, 2, lx - 16, 10, self.topic_text()))
-        win.add(Label(lx, 2, self.LIST_W, 10, "Here (* muted)"))
+        win.add(Label(lx, 2, self.LIST_W, 10, "+mod *mute ~away"))   # (16: the list's width)
         self.view = win.add(TextView(8, 14, lx - 16, view_h, lines))
         self.list = win.add(ListBox(lx, 14, self.LIST_W, view_h, self.people_rows(),
                                     on_select=self._pick))
@@ -314,7 +329,9 @@ class RoomWindow:
 
     def people_rows(self):
         self.people = sorted(self.room.windows, key=lambda s: s.user.lower())
-        return [("*" if s.user_id in self.room.muted else "") + s.user for s in self.people]
+        return [("+" if s.can(MODERATE) else "") +
+                ("*" if self.chat.is_muted(self.room, s) else "") +
+                ("~" if s.status == presence.AWAY else "") + s.user for s in self.people]
 
     def fill_people(self):
         self.list.set_rows(self.people_rows())
@@ -332,6 +349,8 @@ class RoomWindow:
         ok = t is not None and t in self.room.windows and not self.chat.protected(self.session, t)
         for b in self.on_person:
             b.enable(ok)
+        if ok and t.can(MODERATE):               # (moderators and the Sysop can't be muted)
+            self.mute_button.enable(False)
         if self.unban_button is not None:
             self.unban_button.enable(bool(self.chat.bans.get(self.room.key)))
 
@@ -358,9 +377,11 @@ class RoomWindow:
         text = clean_text(self.entry.value).strip()
         if not text:
             return None
-        if self.session.user_id in self.room.muted:
+        if self.chat.is_muted(self.room, self.session):
             return self.say("You are muted in this room.")
         self.entry.set_text("")
+        if self.session.status == presence.AWAY:          # talking: they're back
+            self.chat.server.screens.presence.set(self.session, presence.AVAILABLE)
         self.chat.say(self.room, "%s: %s" % (self.session.user, text))
         s = self.session
         s.chat_lines += 1
@@ -434,6 +455,8 @@ class RoomWindow:
         t = self._target()
         if t is None:
             return None
+        if t.user_id not in self.room.muted and t.can(MODERATE):
+            return self.say("Moderators can't be muted.")
         if t.user_id in self.room.muted:
             self.room.muted.discard(t.user_id)
             self.chat.say(self.room, "* %s may talk again" % t.user)
