@@ -220,6 +220,7 @@ class AreaWindow:
 
 class Gadget:
     """One gadget. Subclasses set `kind` and add the behaviour of that kind."""
+    MARKS = False           # its text may carry the status dots
 
     kind = None
 
@@ -250,7 +251,7 @@ class Gadget:
     def encode(self):
         return (Writer().u8(self.window.win_id).u8(self.gid).u8(self.kind)
                 .u16(self.x).u8(self.y).u16(self.w).u8(self.h).u8(int(self.wire_flags()))
-                .str(self.text))
+                .str(self.text, self.MARKS))
 
     def wire_flags(self):
         """The flags the client gets (a Button with needs= adds NEEDTEXT)."""
@@ -263,7 +264,8 @@ class Gadget:
 
     def set_text(self, text):
         self.text = text
-        self._send(S.SET_TEXT, Writer().u8(self.window.win_id).u8(self.gid).str(text))
+        self._send(S.SET_TEXT, Writer().u8(self.window.win_id).u8(self.gid)
+                   .str(text, self.MARKS))
 
     def set_value(self, value):
         self._send(S.SET_VALUE, Writer().u8(self.window.win_id).u8(self.gid).u16(value))
@@ -315,6 +317,7 @@ class Gadget:
 
 
 class Label(Gadget):
+    MARKS = True
     kind = Kind.LABEL
 
 
@@ -391,6 +394,7 @@ class ListBox(Gadget):
     rows change. (The client never asks for rows: it has no LIST_NEED. It draws all `total`
     rows from its own block, so a row it wasn't sent shows whatever that memory held: on real
     hardware, garbage.) `selected` is the last row the client selected."""
+    MARKS = True
     kind = Kind.LISTBOX
     CLIENT_ROWS = 128       # the rows a client list holds (gui.asm GUI_LIST_ROWS)
     CHUNK = 16              # rows to a message: 16 x (1 + 63) bytes stays well under the
@@ -416,7 +420,7 @@ class ListBox(Gadget):
         w = (Writer().u8(self.window.win_id).u8(self.gid)
              .u16(len(self.rows)).u16(first).u8(len(part)))
         for row in part:
-            w.str(row)
+            w.str(row, marks=True)
         self._send(S.LIST_ROWS, w)
 
     def set_rows(self, rows):

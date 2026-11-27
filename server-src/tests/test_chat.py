@@ -7,7 +7,7 @@ import time
 from meganet import karma
 from meganet.admin import WIN_USERS, WIN_KARMA
 from meganet.chat import WIN_ROOM, WIN_ROOMS, WIN_UNBAN
-from meganet.protocol import GFlag, Kind
+from meganet.protocol import GFlag, Kind, STATUS_DOT, AWAY_DOT, DOTS_BUILD
 from tests.test_pages import PagesBase
 from tests.test_roles import gadget_of, has_text, status_of
 
@@ -21,8 +21,11 @@ class ChatBase(PagesBase):
         return w.gadgets[gadget_of(w, Kind.TEXTVIEW)]["lines"] if w and w.done else []
 
     def people(self, c):
+        """The room's list as text: the green dot (Available) left out, the yellow one
+        (Away) as "~" (what older clients get)."""
         w = self.room(c)
-        return w.gadgets[gadget_of(w, Kind.LISTBOX)]["rows"] if w and w.done else []
+        rows = w.gadgets[gadget_of(w, Kind.LISTBOX)]["rows"] if w and w.done else []
+        return [r.replace(STATUS_DOT, "").replace(AWAY_DOT, "~") for r in rows]
 
     async def enter(self, c, title="Lobby"):
         """Areas > Chat Rooms opens the list (not the Lobby): pick the room, Go."""
@@ -442,3 +445,26 @@ class MentionTest(ChatBase):
         await self.say(alice, "and @alice talks to herself")       # (not yourself)
         await bob.wait_for(lambda: "alice: and @alice talks to herself" in self.lines(bob), "said")
         self.assertEqual(alice.sounds.count(Sound.DOORBELL), m)
+
+
+class DotsTest(ChatBase):
+    """Green and yellow dots for clients that draw them; "~" for the older ones."""
+
+    async def test_dots_and_older_clients(self):
+        from meganet import presence
+        alice, bob = self.alice, self.bob
+        old = await self.signed_on("carol", build=DOTS_BUILD - 1)
+        await self.enter(alice)
+        await self.enter(bob)
+        await self.enter(old)
+        raw = lambda c: c.windows[WIN_ROOM].gadgets[gadget_of(self.room(c), Kind.LISTBOX)]["rows"]
+        await alice.wait_for(lambda: len(raw(alice)) == 3, "three")
+        self.assertEqual(raw(alice), ["+" + STATUS_DOT + "alice", STATUS_DOT + "bob",
+                                      STATUS_DOT + "carol"])
+        self.server.screens.presence.set(self.server.find_user("bob"), presence.AWAY)
+        await alice.wait_for(lambda: AWAY_DOT + "bob" in raw(alice), "yellow")
+        await old.wait_for(lambda: raw(old) == ["+alice", "~bob", "carol"], "older: ~")
+        legend = lambda c: [g["text"] for g in self.room(c).gadgets.values()
+                            if g["kind"] == Kind.LABEL][1]
+        self.assertEqual(legend(alice), "+mod *mute " + AWAY_DOT + "away")
+        self.assertEqual(legend(old), "+mod *mute ~away")

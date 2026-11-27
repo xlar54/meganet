@@ -289,7 +289,7 @@ class GreyedOutTest(PagesBase):
         self.assertFalse(alice.enabled(WIN_ROOM, "Kick"))
         self.assertFalse(alice.enabled(WIN_ROOM, "Unban..."))
         people = lambda: room.gadgets[gadget_of(room, Kind.LISTBOX)]["rows"]
-        await alice.wait_for(lambda: people() == ["+alice", "bob"], "both")
+        await alice.wait_for(lambda: people() == ["+alice", "bob"], "both")
         alice.select(WIN_ROOM, gadget_of(room, Kind.LISTBOX), 0)         # herself
         await alice.wait_for(lambda: status_of(room).startswith("alice: Karma"), "picked")
         self.assertFalse(alice.enabled(WIN_ROOM, "Kick"), "not on yourself")

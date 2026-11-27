@@ -928,7 +928,24 @@ _done:  rts
 
 ; character A at (gt_x, gt_y); gt_x moves on 8
 l_gd_char:
-        sec
+        cmp #1                          ; 1, 2: a status dot (green, yellow), not a letter
+        beq _dot
+        cmp #2
+        bne _font
+_dot:   tax
+        lda gt_fg
+        pha
+        lda l_dot_cols-1,x
+        sta gt_fg
+        lda #<l_dot_glyph
+        sta tmp6
+        lda #>l_dot_glyph
+        sta tmp6+1
+        jsr _cell
+        pla
+        sta gt_fg
+        rts
+_font:  sec
         sbc #32
         bcs +
         lda #0
@@ -951,7 +968,7 @@ l_gd_char:
         lda tmp6+1
         adc #>D6_FONT
         sta tmp6+1
-        ; whole character inside the clip columns?
+_cell:  ; whole character inside the clip columns?
         lda gt_x
         cmp d6_cx0
         lda gt_x+1
@@ -1028,6 +1045,10 @@ _skip:  clc
         bcc +
         inc gt_x+1
 +       rts
+; characters 1 and 2: a filled circle the size of a lower-case letter, 7 wide and 4 rows
+; (round on the 640x200 pixel), green (Available) or yellow (Away): the server's status dots
+l_dot_glyph:    .byte 0, 0, %01111100, %11111110, %11111110, %01111100, 0, 0
+l_dot_cols:     .byte GC_GREEN, GC_YELLOW
 
 ;=======================================================================================
 ; geometry

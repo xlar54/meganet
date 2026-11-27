@@ -38,7 +38,8 @@ from . import karma
 from . import presence
 from .bank import CHAT_MIN
 from . import permissions as perms
-from .protocol import WFlag, GFlag, clean_text, CLIENT_MAX_H
+from .protocol import (WFlag, GFlag, clean_text, CLIENT_MAX_H, STATUS_DOT, AWAY_DOT,
+                       DOTS_BUILD)
 from .ui import (add_buttons, closer, confirm, Window, Button, Label, TextBox, ListBox,
                  TextView, CheckBox, DropDown, Group, AreaWindow)
 
@@ -315,7 +316,7 @@ class RoomWindow:
                              win_id=WIN_ROOM, on_close=self._closed)
         lx = self.W - 8 - self.LIST_W                # the people list, at the right
         self.topic = win.add(Label(8, 2, lx - 16, 10, self.topic_text()))
-        win.add(Label(lx, 2, self.LIST_W, 10, "+mod *mute ~away"))   # (16: the list's width)
+        win.add(Label(lx, 2, self.LIST_W, 10, self.legend()))         # (16: the list's width)
         self.view = win.add(TextView(8, 14, lx - 16, view_h, lines))
         self.list = win.add(ListBox(lx, 14, self.LIST_W, view_h, self.people_rows(),
                                     on_select=self._pick))
@@ -383,11 +384,25 @@ class RoomWindow:
         return ("Topic: %s" % self.room.topic) if self.room.topic else (
             "%s%s" % (self.room.name, " (private)" if self.room.private else ""))
 
+    @property
+    def dots(self):
+        """This client draws the status dots (else "~" marks the Away)."""
+        return (self.session.build or 0) >= DOTS_BUILD
+
+    def legend(self):
+        return ("+mod *mute " + AWAY_DOT + "away") if self.dots else "+mod *mute ~away"
+
     def people_rows(self):
+        """Each one: a green dot (Available) or a yellow one (Away), then "+" for moderators,
+        "*" for the muted, the name. Clients without the dots get "~" for Away instead."""
         self.people = sorted(self.room.windows, key=lambda s: s.user.lower())
-        return [("+" if s.can(MODERATE) else "") +
-                ("*" if self.chat.is_muted(self.room, s) else "") +
-                ("~" if s.status == presence.AWAY else "") + s.user for s in self.people]
+        rows = []
+        for s in self.people:
+            away = s.status == presence.AWAY
+            mark = (AWAY_DOT if away else STATUS_DOT) if self.dots else ("~" if away else "")
+            rows.append(("+" if s.can(MODERATE) else "") +
+                        ("*" if self.chat.is_muted(self.room, s) else "") + mark + s.user)
+        return rows
 
     def fill_people(self):
         self.list.set_rows(self.people_rows())

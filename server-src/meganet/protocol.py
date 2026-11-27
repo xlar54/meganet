@@ -392,6 +392,11 @@ DESK_CLEAR = 0xFF        # a transparent pixel
 TICKER_MAX = 240         # S.TICKER: characters
 DESK_LINE_MAX = 78       # S.DESK_LINE: characters (each ONLINE_DOT is one)
 ONLINE_DOT = "\x01"
+# Status dots in list rows and labels (clients from DOTS_BUILD draw character 1 as a green
+# filled circle, 2 as a yellow one, the size of a letter: lib/gui l_gd_char)
+STATUS_DOT, AWAY_DOT = "\x01", "\x02"
+DOTS = STATUS_DOT + AWAY_DOT
+DOTS_BUILD = 7
 BADGE_MAX = 3            # S.DESK_BADGE: characters
 BADGE_DOT = "*"
 
@@ -468,10 +473,13 @@ class ProtocolError(Exception):
     """The byte stream doesn't follow the protocol (the server drops the connection)."""
 
 
-def clean_text(s):
-    """Make a string safe for the client: printable ASCII only, at most 255 bytes."""
+def clean_text(s, marks=False):
+    """Make a string safe for the client: printable ASCII only, at most 255 bytes. marks:
+    the status dots (STATUS_DOT, AWAY_DOT) kept too (list rows and labels the server
+    builds; clients before DOTS_BUILD show them as spaces)."""
     s = "" if s is None else str(s)
-    return "".join(ch if " " <= ch <= "~" else "?" for ch in s)[:255]
+    return "".join(ch if " " <= ch <= "~" or (marks and ch in DOTS) else "?"
+                   for ch in s)[:255]
 
 
 # ---- encoding ------------------------------------------------------------------------------
@@ -497,8 +505,8 @@ class Writer:
         self.parts += struct.pack("<I", int(v) & 0xFFFFFFFF)
         return self
 
-    def str(self, s):
-        b = clean_text(s).encode("ascii")
+    def str(self, s, marks=False):
+        b = clean_text(s, marks).encode("ascii")
         self.u8(len(b))
         self.parts += b
         return self
