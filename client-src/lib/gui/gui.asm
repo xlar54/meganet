@@ -2980,12 +2980,12 @@ gui_set_text:
         cmp #GK_EDIT
         beq _empty
         cmp #GK_VIEW
-        bne +
+        bne _text                       ; (named: an anonymous + here once took a later one)
 _empty: cpx l_es_gs                     ; (a selection in it goes)
-        bne +
+        bne _keep
         lda #$ff
         sta l_es_gs
-+       ldy gg_big,x
+_keep:  ldy gg_big,x
         cpy #$ff
         beq _no
         lda #0
@@ -2995,8 +2995,7 @@ _empty: cpx l_es_gs                     ; (a selection in it goes)
         sta gb_row,y
         sta gb_col,y
         jmp l_gg_later
-+
-        jsr l_gg_copy
+_text:  jsr l_gg_copy
         phx
         jsr l_gg_redraw
         plx
