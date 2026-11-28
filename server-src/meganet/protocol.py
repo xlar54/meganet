@@ -426,6 +426,10 @@ def unbold(s):
 
 DESK_CLOCK_BUILD = 7     # S.DESK_CLOCK
 POINTER_BUILD = 8        # S.POINTER
+# A text view's lines: at most VIEW_COLS characters (lib/gui GUI_VIEW_COLS: any width the
+# screen has room for) from VIEW_COLS_BUILD; older clients cut them at 63 (wider views wrap
+# there instead). Its click value (C.SELECT on a link line) is line * 128 + character cell.
+VIEW_COLS, VIEW_COLS_OLD, VIEW_COLS_BUILD = 79, 63, 8
 BADGE_MAX = 3            # S.DESK_BADGE: characters
 BADGE_DOT = "*"
 

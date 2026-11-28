@@ -109,11 +109,11 @@ class FillInTest(ServerTest):
         w = await self.open_page(a)
         rows = w.gadgets[gid_of(w, Kind.LISTBOX)]["rows"]
         self.assertEqual(rows[-2:], ["Form 1: Search the site", "Form 2: Username"])
-        # its button in the text (2.6), not the list: line * 64 + a character cell in it
+        # its button in the text (2.6), not the list: line * 128 + a character cell in it
         lines = w.gadgets[gid_of(w, Kind.TEXTVIEW)]["lines"]
         row = next(i for i, x in enumerate(lines) if webtext.form_button(2) in x)
         cell = webtext.plain(lines[row]).index("[ Form 2 ]")
-        a.select(WIN_WEB, gid_of(w, Kind.TEXTVIEW), row * 64 + cell + 2)
+        a.select(WIN_WEB, gid_of(w, Kind.TEXTVIEW), row * 128 + cell + 2)
         f = await a.wait_window("Form 2: Username")
         texts = [g["text"] for g in f.gadgets.values()]
         for want in ("Username", "Password", "size", "Remember me", "colour", "note",

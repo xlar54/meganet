@@ -66,6 +66,7 @@ GUI_GRID_OVL    = OVL_ART               ; Art overlay, reached with #FAR
 GUI_VIEW_CLICK  = 1                     ; links in text views you can click (the Web
 GUI_VIEW_FAR    = 1                     ; Browser): lib/gui/view_click.asm, in the Art
 GUI_VIEW_OVL    = OVL_ART               ; overlay too
+GUI_SHAPES_OUT  = 1                     ; lib/gui/shapes.asm: just after entry (below)
 GUI_CLIP        = $1d80                 ; the clipboard: free RAM between kstream's
                                         ; kst_name ($1D00-$1D3F) and $1E00 (loader, net)
 GUI_SKIN_FAR    = 1                     ; and the skins' tables (lib/gui/skins.asm)
@@ -99,6 +100,9 @@ UNPACK_BUF      = $40000                ; boot only
 +       .word 0
         .fill $2012 - *
 entry:
+        jmp boot
+        .include "lib/gui/shapes.asm"   ; (GUI_SHAPES_OUT: the pointer's 64-byte-aligned
+boot:                                   ; sprites here, where their padding never changes)
         cld
         jsr kst_capture                 ; first: BASIC's state, for MegaNet > Exit
         jsr load_manifest               ; the logo -> attic

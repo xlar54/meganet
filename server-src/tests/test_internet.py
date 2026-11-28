@@ -131,11 +131,11 @@ class BrowserTest(ServerTest):
         await a.wait_for(lambda: w.gadgets[gid_of(w, Kind.TEXTBOX)]["text"]
                          == "https://site.example/a/b.html", "back")
         self.assertEqual(len(self.fetched), 2)
-        # a click on a link in the page's text (2.6): its line * 64 + its character cell
+        # a click on a link in the page's text (2.6): its line * 128 + its character cell
         view = gid_of(w, Kind.TEXTVIEW)
         row = next(i for i, x in enumerate(self.text(w)) if "other" in x and "\x03" in x)
         cell = webtext.plain(self.text(w)[row]).index("other")
-        a.select(WIN_WEB, view, row * 64 + cell + 1)
+        a.select(WIN_WEB, view, row * 128 + cell + 1)
         await a.wait_for(lambda: len(self.fetched) == 3, "the link in the text")
         self.assertEqual(self.fetched[2], "https://other.example/x")
         a.select(WIN_WEB, view, 0)                          # not on a link: nothing happens
@@ -152,7 +152,7 @@ class BrowserTest(ServerTest):
         await a.wait_for(lambda: has_button("Show Links"), "hidden")
         w = a.windows[WIN_WEB]
         self.assertFalse(any(g["kind"] == Kind.LISTBOX for g in w.gadgets.values()))
-        self.assertEqual(w.gadgets[gid_of(w, Kind.TEXTVIEW)]["box"][2], web.TEXT_W_WIDE)
+        self.assertEqual(w.gadgets[gid_of(w, Kind.TEXTVIEW)]["box"][2], web.TEXT_W_FULL)
         await a.wait_for(lambda: "\x05Hello\x06" in self.text(w), "the page again")
         a.click_text(w.id, "Show Links")
         await a.wait_for(lambda: has_button("Hide Links"), "shown")
@@ -200,6 +200,11 @@ class BrowserTest(ServerTest):
         await self.go(old, w, "site.example/a/b.html")
         await old.wait_for(lambda: self.labels(w)[1] == "A Test Page", "loaded")
         self.assertEqual(old.pointers, [])
+        old.click_text(w.id, "Hide Links")                      # (its lines: 63 at most)
+        await old.wait_for(lambda: any(g["text"] == "Show Links"
+                                       for g in old.windows[WIN_WEB].gadgets.values()), "wide")
+        w = old.windows[WIN_WEB]
+        self.assertEqual(w.gadgets[gid_of(w, Kind.TEXTVIEW)]["box"][2], web.TEXT_W_WIDE)
         b = await self.signed_on("bob", build=100)
         self.server.db.set_user_role(self.server.db.user("bob")["id"],
                                      self.server.db.role_by_name("Sysop")["id"])

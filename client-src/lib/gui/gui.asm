@@ -89,7 +89,7 @@ GUI_PTR_SPR     = 0                     ; pointer: this sprite (outline) and the
 GUI_FRAME_SPR   = 2                     ; dragging: these four (corner brackets)
 GUI_DESK        = GC_DESK               ; desktop colour when gui_desk_hook is 0
 GUI_MAXBIG      = 8                     ; lists, views, text areas, drop-downs at once
-GUI_BIG_MEM     = $8200000              ; their rows: GUI_MAXBIG x 8 KB (attic)
+GUI_BIG_MEM     = $8200000              ; their rows: GUI_MAXBIG x 16 KB (attic)
 GUI_MAXICON     = 12                    ; desktop icons (columns of GUI_ICON_ROWS): slots
 GUI_ICON_LEFT   = 8                     ; 0-7 from the left edge, 8-11 from the right
 GUI_DESK_MEM    = $8240000              ; their pictures, 512 bytes each (64 KB aligned)
@@ -112,6 +112,8 @@ GUI_VIEW_CLICK  = 0                     ; 1: a click on a line of a text view wi
                                         ; in it sends GE_SELECT (lib/gui/view_click.asm)
 GUI_VIEW_FAR    = 0                     ; 1: view_click.asm is in overlay GUI_VIEW_OVL (the
 GUI_VIEW_OVL    = 0                     ; project includes it there), reached with #FAR
+GUI_SHAPES_OUT  = 0                     ; 1: the project includes lib/gui/shapes.asm (the
+                                        ; pointer's 64-byte-aligned sprites) itself
         .endweak
 GUI_ICON_W      = 32                    ; a desktop icon's picture (pixels are twice as tall
 GUI_ICON_H      = 16                    ; as wide: it looks square), a label under it
@@ -126,7 +128,9 @@ GUI_MAXTITLE    = 12                    ; titles on the bar
 GUI_MAXDROP     = 16                    ; items in one drop-down
 GUI_MENU_H      = 11                    ; the bar's rows (windows stay below it)
 GUI_WINMENU     = 1                     ; 1 = the built-in Window menu
-GUI_VIEW_LINES  = 128                   ; a text view keeps 128 lines of up to 63 characters
+GUI_VIEW_LINES  = 128                   ; a text view keeps 128 lines of up to GUI_VIEW_COLS
+GUI_VIEW_COLS   = 79                    ; characters: any width the screen has room for (77
+GUI_VIEW_SH     = 7                     ; inside a full-width view), in 128-byte lines
 GUI_SB_W        = 11                    ; lists and text views: the scroll bar's width
 GUI_EDIT_LINES  = 32                    ; a text area's lines
 GUI_LIST_ROWS   = 128                   ; a list 128 rows of up to 63 (64 bytes each)
@@ -365,7 +369,7 @@ gb_sel:         .fill GUI_MAXBIG        ; list: selected row, $ff none
 gb_clk:         .fill GUI_MAXBIG        ; list: frame_count at the last click
 l_gb_sh:        .byte 0
 l_gb_t:         .byte 0
-l_gb_line:      .fill 66
+l_gb_line:      .fill GUI_VIEW_COLS + 1 ; (l_gb_get: at most GUI_VIEW_COLS, then its 0)
 l_gb_w:         .byte 0
 l_gb_p:         .byte 0
 l_gb_e:         .byte 0
@@ -636,10 +640,6 @@ _same:  rts
 l_busy:         .byte 0
 gui_open_restore: .byte 1               ; 1: gui_win_open of a minimized window restores it;
                                         ; 0: it stays minimized (the program sets it)
-l_ptr_o_lo:     .byte <l_gui_arrow_o, <l_gui_glass_o, <l_gui_glass_o
-l_ptr_o_hi:     .byte >l_gui_arrow_o, >l_gui_glass_o, >l_gui_glass_o
-l_ptr_f_lo:     .byte <l_gui_arrow_f, <l_gui_glass_f, <l_gui_glass_f
-l_ptr_f_hi:     .byte >l_gui_arrow_f, >l_gui_glass_f, >l_gui_glass_f
 
 ; the pointer where the mouse is (sprites are placed in 320-wide units)
 l_gui_pointer:
@@ -5414,9 +5414,11 @@ l_clip:         .fill L_CLIPMAX
         .endif
 
 ;=======================================================================================
-; lists and text views: rows in bank 1 (GUI_BIG_MEM + block * 8 KB)
+; lists and text views: rows in attic (GUI_BIG_MEM + block * 16 KB)
 ;=======================================================================================
-; A = row, Y = block, l_gb_sh = 6 (view: 64-byte lines) lists and drop-downs too -> ptr2. Y kept
+; A = row, Y = block, l_gb_sh = the row's size as a shift: 6 (64-byte rows: lists, drop-
+; downs, text areas) or GUI_VIEW_SH (128-byte lines: text views) -> ptr2. Y kept
+        .cerror GUI_BIG_MEM + GUI_MAXBIG * $4000 > GUI_DESK_MEM, "GUI_BIG_MEM's blocks run into GUI_DESK_MEM"
 l_gb_row:
         sta ptr2
         lda #0
@@ -5426,20 +5428,20 @@ l_gb_row:
         rol ptr2+1
         dex
         bne -
-        tya                             ; + block * 8 KB: (block & 7) * $2000 into the
-        lsr                             ; middle byte, block >> 3 into the bank byte
-        lsr                             ; (more than 8 blocks: GUI_MAXBIG up to 255)
-        lsr
+        tya                             ; + block * 16 KB: (block & 3) * $4000 into the
+        lsr                             ; middle byte, block >> 2 into the bank byte
+        lsr                             ; (GUI_MAXBIG up to 255)
         sta l_gb_bank
         tya
-        and #7
+        and #3
+        asl
         asl
         asl
         asl
         asl
         asl
         clc
-        adc ptr2+1                      ; (row * 64 < $2000: no carry out)
+        adc ptr2+1                      ; (row * 128 < $4000: no carry out)
         sta ptr2+1
         clc
         lda ptr2
@@ -5465,7 +5467,7 @@ l_gb_get:
         beq +
         inx
         inz
-        cpx #63
+        cpx #GUI_VIEW_COLS              ; (64-byte rows end sooner, with their 0)
         bne -
         lda #0
         sta l_gb_line,x
@@ -5552,7 +5554,7 @@ l_gd_rows:
 +       cmp #GK_EDIT
         bne +
         jmp _edit
-+       lda #6
++       lda #GUI_VIEW_SH                ; (a text view: 128-byte lines)
         sta l_gb_sh
 _vl:    ldy l_gb_t
         lda l_gb_e
@@ -6156,7 +6158,7 @@ gui_view_append:
         lda #0
         sta l_gb_fol
 +       ldy l_gb_t
-        sec                             ; width: (w - 6 - scroll bar) / 8, 1 .. 63
+        sec                             ; width: (w - 6 - scroll bar) / 8, 1 .. GUI_VIEW_COLS
         lda gg_wl,x
         sbc #6 + GUI_SB_W
         sta l_gu_t
@@ -6169,14 +6171,14 @@ gui_view_append:
         lsr
         ror l_gu_t
         lda l_gu_t
-        cmp #63
+        cmp #GUI_VIEW_COLS
         bcc +
-        lda #63
+        lda #GUI_VIEW_COLS
 +       cmp #1
         bcs +
         lda #1
 +       sta l_gb_w
-        lda #6
+        lda #GUI_VIEW_SH                ; (128-byte lines)
         sta l_gb_sh
         lda #0
         sta l_gb_p
@@ -9009,86 +9011,6 @@ gs:             #L_CLASSIC              ; the skin's colours and shapes (GS_*), 
         .include "view_click.asm"
         .endif
 
-; the corner brackets' shapes (below: here, not between the 64-byte blocks, where the next
-; .align would pad 56 bytes after them)
-l_dg_shape_lo:  .byte <l_dg_tl, <l_dg_tr, <l_dg_bl, <l_dg_br
-l_dg_shape_hi:  .byte >l_dg_tl, >l_dg_tr, >l_dg_bl, >l_dg_br
-
-; the pointer: a Windows-style arrow, black outline (sprite GUI_PTR_SPR) over a white
-; fill (the next sprite). Sprite pixels are 2 x 1 of the 640x200 screen.
-        .align 64
-l_gui_arrow_o:
-        .byte %10000000, 0, 0
-        .byte %11000000, 0, 0
-        .byte %10100000, 0, 0
-        .byte %10010000, 0, 0
-        .byte %10001000, 0, 0
-        .byte %10000100, 0, 0
-        .byte %10000010, 0, 0
-        .byte %10001110, 0, 0
-        .byte %10101000, 0, 0
-        .byte %11010100, 0, 0
-        .byte %10010100, 0, 0
-        .byte %00001010, 0, 0
-        .byte %00000110, 0, 0
-        .fill 8 * 3
-        .byte 0
-; the busy pointer: an hourglass, black outline over a white fill
-        .align 64
-l_gui_glass_o:
-        .byte $fe, 0, 0
-        .byte $82, 0, 0
-        .byte $44, 0, 0
-        .byte $28, 0, 0
-        .byte $10, 0, 0
-        .byte $28, 0, 0
-        .byte $44, 0, 0
-        .byte $82, 0, 0
-        .byte $fe, 0, 0
-        .fill 64 - 9 * 3
-l_gui_glass_f:
-        .byte 0, 0, 0
-        .byte $7c, 0, 0
-        .byte $38, 0, 0
-        .byte $10, 0, 0
-        .byte 0, 0, 0
-        .byte $10, 0, 0
-        .byte $38, 0, 0
-        .byte $7c, 0, 0
-        .byte 0, 0, 0
-        .fill 64 - 9 * 3
-; the corner brackets: arms 16 sprite pixels across (32 screen pixels) and 12 rows down
-        .align 64
-l_dg_tl:
-        .byte $ff, $ff, 0
-        .fill 11 * 3, [$80, 0, 0]
-        .fill 64 - 12 * 3
-l_dg_tr:
-        .byte $ff, $ff, 0
-        .fill 11 * 3, [0, 1, 0]
-        .fill 64 - 12 * 3
-l_dg_bl:
-        .fill 11 * 3, [$80, 0, 0]
-        .byte $ff, $ff, 0
-        .fill 64 - 12 * 3
-l_dg_br:
-        .fill 11 * 3, [0, 1, 0]
-        .byte $ff, $ff, 0
-        .fill 64 - 12 * 3
-        .align 64
-l_gui_arrow_f:
-        .byte %00000000, 0, 0
-        .byte %00000000, 0, 0
-        .byte %01000000, 0, 0
-        .byte %01100000, 0, 0
-        .byte %01110000, 0, 0
-        .byte %01111000, 0, 0
-        .byte %01111100, 0, 0
-        .byte %01110000, 0, 0
-        .byte %01010000, 0, 0
-        .byte %00001000, 0, 0
-        .byte %00001000, 0, 0
-        .byte %00000100, 0, 0
-        .byte %00000000, 0, 0
-        .fill 8 * 3
-        .byte 0
+        .if !GUI_SHAPES_OUT
+        .include "shapes.asm"         ; (the pointer's sprite shapes)
+        .endif

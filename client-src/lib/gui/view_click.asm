@@ -1,7 +1,7 @@
 ;=======================================================================================
 ; lib/gui/view_click.asm - a click on a text view's text (GUI_VIEW_CLICK): links you can
 ; click (the Web Browser's). If the wrapped line clicked has a link mark in it (character
-; 3, lib/gui gui_text), the view sends GE_SELECT with value = line * 64 + column: the line
+; 3, lib/gui gui_text), the view sends GE_SELECT with value = line * 128 + column: the line
 ; counted from the first one the view holds, the column in character cells (the marks take
 ; none). The server works out which link that is. A line with no link: nothing (carry
 ; clear), so a click in a chat or a description says nothing to the server.
@@ -34,6 +34,8 @@ l_vc_click:
         clc
         adc l_vc_row
         and #GUI_VIEW_LINES - 1
+        ldx #GUI_VIEW_SH                ; (a text view's 128-byte lines)
+        stx l_gb_sh
         jsr l_gb_get                    ; -> l_gb_line
         ldz #0
         ldx #0                          ; a link in it?
@@ -57,20 +59,14 @@ _link:  sec                             ; column = (x - x0) / 8
         ror l_gu_t
         lsr
         ror l_gu_t
-        lda l_vc_row                    ; value = line * 64 + column (line < 128: bit 15
-        lsr                             ; clear, which would say a double click)
-        lsr
-        sta ge_val+1
-        lda l_vc_row
-        asl
-        asl
-        asl
-        asl
-        asl
-        asl
+        lda l_vc_row                    ; value = line * 128 + column (line < 128, column <
+        lsr                             ; GUI_VIEW_COLS: bit 15 clear, which would say a
+        sta ge_val+1                    ; double click)
+        lda #0
+        ror                             ; (the line's bit 0 -> bit 7)
         sta ge_val
         lda l_gu_t
-        and #63
+        and #127
         ora ge_val
         sta ge_val
         ldx l_gu_t2

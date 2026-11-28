@@ -18,7 +18,8 @@ import asyncio
 import http.cookiejar
 
 from .. import permissions
-from ..protocol import GFlag, WFlag, CLIENT_MAX_H, LINKS_BUILD, BOLD_BUILD
+from ..protocol import (GFlag, WFlag, CLIENT_MAX_H, LINKS_BUILD, BOLD_BUILD, VIEW_COLS_OLD,
+                        VIEW_COLS_BUILD)
 from ..ui import (Window, Label, TextBox, Password, TextView, TextArea, ListBox, DropDown,
                   CheckBox, Button, MARGIN, SCROLLBAR_W, CHAR_W)
 from . import webtext
@@ -28,8 +29,10 @@ WEB = permissions.register("internet.web", "Browse the web (text)", like="intern
 WIN_WEB = 57
 WIN_W, WIN_H = 624, 166
 TEXT_W = 424                     # the page's text view (50 characters a line)
-# ... with the links list hidden: as wide as a client text view's lines go (63 characters)
-TEXT_W_WIDE = 63 * CHAR_W + TextView.PAD + SCROLLBAR_W
+# ... with the links list hidden: the window's whole width (73 characters), or for clients
+# before VIEW_COLS_BUILD as wide as their lines go (63)
+TEXT_W_FULL = WIN_W - 2 * MARGIN
+TEXT_W_WIDE = VIEW_COLS_OLD * CHAR_W + TextView.PAD + SCROLLBAR_W
 PAGE_LINES = 120                 # lines a page (the client's text views keep 128)
 HISTORY = 20                     # pages Back remembers (their text is kept: no reload)
 FORM_W = 520                     # the Fill In window
@@ -102,7 +105,10 @@ class WebBrowser(Integration):
                                       typed if typed is not None else tab.full_url[:63]))  # stays)
         win.add(Button(472, 0, 72, 16, "Go", GFlag.DEFAULT, on_click=lambda b: self.go(tab)))
         tab.back_b = win.add(Button(552, 0, 72, 16, "Back", on_click=lambda b: self.back(tab)))
-        text_w = TEXT_W_WIDE if tab.wide else TEXT_W
+        text_w = TEXT_W
+        if tab.wide:
+            text_w = (TEXT_W_FULL if (tab.session.build or 0) >= VIEW_COLS_BUILD
+                      else TEXT_W_WIDE)
         tab.title = win.add(Label(MARGIN, 20, text_w, 10, "", flags=GFlag.BOLD))
         tab.view = win.add(TextView(MARGIN, 32, text_w, 110,     # (a click on a link: from
                                     on_select=lambda g, i, d: self.click_text(tab, i)))  # 2.6)
@@ -246,10 +252,10 @@ class WebBrowser(Integration):
 
     def click_text(self, tab, value):
         """A click on a link in the page's text (clients from 2.6: lib/gui view_click.asm):
-        value = the screen line (from the top of this page part) * 64 + the character cell."""
+        value = the screen line (from the top of this page part) * 128 + the character cell."""
         if tab.page is None:
             return None
-        hit = webtext.link_at(tab.lines[tab.at:], value >> 6, value & 63)
+        hit = webtext.link_at(tab.lines[tab.at:], value >> 7, value & 127)
         if hit is None:
             return None
         kind, n = hit
