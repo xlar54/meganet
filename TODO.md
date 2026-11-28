@@ -55,7 +55,9 @@
         Art overlay's image in attic (GUI_NT_FAR / GUI_SKIN_FAR): 1,244 bytes free (was 156)
   - [x] Text selection in text boxes (client 2.5): drag, double-click a word, typing over it,
         right-click Cut / Copy / Paste; S.SPRITE's set-up moved to the Art overlay for room
-  - [ ] Selection in text areas (messages, About Me); keyboard Cut / Copy / Paste
+  - [x] Selection in text areas (messages, About Me): across lines, Cut / Copy / Paste;
+        the grid gadget moved to the Art overlay for room
+  - [ ] Keyboard Cut / Copy / Paste
   - [ ] Skins on real hardware; check the Pinstripe screens not tried yet (lists, scroll
         bars, pressed buttons, check boxes, alerts, Paint, games)
   - [ ] Skins next: Mac-style X check boxes and round radio buttons, a pressed button drawn

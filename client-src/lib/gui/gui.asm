@@ -2965,6 +2965,10 @@ _end:   lda #0
         bne +
         lda #$ff
         sta l_sel_gs
++       cpx l_es_gs
+        bne +
+        lda #$ff
+        sta l_es_gs
 +       rts
 
 gui_set_text:
@@ -2977,7 +2981,11 @@ gui_set_text:
         beq _empty
         cmp #GK_VIEW
         bne +
-_empty: ldy gg_big,x
+_empty: cpx l_es_gs                     ; (a selection in it goes)
+        bne +
+        lda #$ff
+        sta l_es_gs
++       ldy gg_big,x
         cpy #$ff
         beq _no
         lda #0
@@ -3742,7 +3750,20 @@ _selup: cmp #EV_UP
         bne _nosel
         lda #0                          ; (and the release goes on as ever)
         sta l_sel_drag
-_nosel: lda l_cm_gs                     ; Cut / Copy / Paste open: it has the input
+_nosel: lda l_es_drag                   ; dragging in a text area: the same
+        beq _noes
+        lda ev_type
+        cmp #EV_MOVE
+        bne _esup
+        ldx l_es_gs
+        jsr l_ed_drag
+        clc
+        rts
+_esup:  cmp #EV_UP
+        bne _noes
+        lda #0
+        sta l_es_drag
+_noes:  lda l_cm_gs                     ; Cut / Copy / Paste open: it has the input
         cmp #$ff
         beq +
         jmp l_cm_update
@@ -4688,6 +4709,8 @@ l_cm_try:
         lda gg_kind,x
         cmp #GK_TEXT
         beq +
+        cmp #GK_EDIT
+        beq +
         cmp #GK_PASSWORD
         bne _no
 +       stx l_cm_gs
@@ -4831,7 +4854,10 @@ l_cm_ok:
         lda gg_kind,x
         cmp #GK_PASSWORD
         beq _no
-        jmp l_sel_range
+        cmp #GK_EDIT
+        bne +
+        jmp l_es_range
++       jmp l_sel_range
 _no:    clc
         rts
 
@@ -4897,7 +4923,22 @@ _ev:    lda ev_type
         jsr l_cm_ok
         bcc _shut
         ldx l_cm_gs                     ; Cut / Copy / Paste on the box
-        jsr l_tb_buf
+        lda gg_kind,x
+        cmp #GK_EDIT
+        bne _box
+        jsr l_es_prep                   ; (a text area)
+        lda l_cm_r
+        beq _ecut
+        cmp #1
+        beq _ecopy
+        jsr l_es_paste
+        bra _shut
+_ecut:  jsr l_es_copy
+        jsr l_es_del
+        bra _shut
+_ecopy: jsr l_es_copy
+        bra _shut
+_box:   jsr l_tb_buf
         lda l_cm_r
         beq _cut
         cmp #1
@@ -4972,7 +5013,10 @@ l_tb_paste:
 +       phx                             ; the clipboard in
         ldx #0
 -       lda l_clip,x
-        sta (txt_ptr),y
+        cmp #K_RETURN                   ; (a line break from a text area: a space)
+        bne +
+        lda #' '
++       sta (txt_ptr),y
         iny
         inx
         cpx l_sd_s
@@ -4990,6 +5034,348 @@ _out:   lda #$ff                        ; (no selection after it)
         sta l_sel_gs
         rts
 
+;---------------------------------------------------------------------------------------
+; text area selections: from the anchor (l_es_ar, l_es_ac) to the cursor (gb_row, gb_col),
+; across lines; one at a time (l_es_gs). Copied with line breaks (K_RETURN) in the clipboard
+;---------------------------------------------------------------------------------------
+; text area X's selection -> carry set, l_es_r0 / c0 .. l_es_r1 / c1 (the end not in it)
+l_es_range:
+        cpx l_es_gs
+        bne _no
+        ldy gg_big,x
+        lda gb_row,y
+        cmp l_es_ar
+        bcc _back
+        bne _fwd
+        lda gb_col,y
+        cmp l_es_ac
+        beq _no
+        bcc _back
+_fwd:   lda l_es_ar
+        sta l_es_r0
+        lda l_es_ac
+        sta l_es_c0
+        lda gb_row,y
+        sta l_es_r1
+        lda gb_col,y
+        sta l_es_c1
+        sec
+        rts
+_back:  lda gb_row,y
+        sta l_es_r0
+        lda gb_col,y
+        sta l_es_c0
+        lda l_es_ar
+        sta l_es_r1
+        lda l_es_ac
+        sta l_es_c1
+        sec
+        rts
+_no:    clc
+        rts
+
+; text area X: l_gb_t, l_gb_w set and its selection's ends (carry: there is one)
+l_es_prep:
+        ldy gg_big,x
+        sty l_gb_t
+        jsr l_ed_width
+        jmp l_es_range
+
+; line A (in l_gb_line, drawn at gt_y) of text area l_gd_gs: its selected part over it
+l_es_show:
+        sta l_es_k
+        ldx l_gd_gs
+        jsr l_es_range
+        bcc _out
+        ldy gg_win,x                    ; (only while it has the keyboard)
+        txa
+        cmp gw_focus,y
+        bne _out
+        lda l_es_k
+        cmp l_es_r0
+        bcc _out
+        lda l_es_r1
+        cmp l_es_k
+        bcc _out
+        lda #0                          ; from: c0 on the first line, else 0
+        ldy l_es_k
+        cpy l_es_r0
+        bne +
+        lda l_es_c0
++       sta l_es_s
+        ldx #0                          ; to: c1 on the last line, else its end
+-       lda l_gb_line,x
+        beq +
+        inx
+        bra -
++       cpy l_es_r1
+        bne +
+        ldx l_es_c1
++       txa
+        sec
+        sbc l_es_s
+        beq _out
+        bcc _out
+        sta gt_n
+        clc
+        lda #<l_gb_line
+        adc l_es_s
+        sta txt_ptr
+        lda #>l_gb_line
+        adc #0
+        sta txt_ptr+1
+        lda l_es_s                      ; x = x0 + 1 + from * 8
+        sta l_gu_t
+        lda #0
+        sta l_gu_t+1
+        asl l_gu_t
+        rol l_gu_t+1
+        asl l_gu_t
+        rol l_gu_t+1
+        asl l_gu_t
+        rol l_gu_t+1
+        sec
+        lda gr_x0
+        adc l_gu_t
+        sta gt_x
+        lda gr_x0+1
+        adc l_gu_t+1
+        sta gt_x+1
+        lda gs+GS_SELFG
+        sta gt_fg
+        lda #GC_TITLE
+        sta gt_bg
+        jsr gui_text
+_out:   rts
+
+; text area X (Y = its block, the cursor on a line): select the word around the cursor
+l_es_word:
+        lda gb_row,y
+        sta l_es_ar
+        jsr l_ed_load
+        lda gb_col,y
+        sta l_es_ac
+        sta l_es_h
+_l:     ldx l_es_ac
+        beq _r
+        lda l_gb_line-1,x
+        cmp #' '
+        beq _r
+        dec l_es_ac
+        bra _l
+_r:     ldx l_es_h
+        cpx l_ed_len
+        bcs _set
+        lda l_gb_line,x
+        cmp #' '
+        beq _set
+        inc l_es_h
+        bra _r
+_set:   lda l_es_h
+        sta gb_col,y
+        ldx l_ed_gs
+        stx l_es_gs
+        lda #0
+        sta l_es_drag
+        rts
+
+; a drag in text area X: the cursor where the pointer is; the lines between where it was and
+; where it is now drawn again
+l_ed_drag:
+        stx l_ed_gs
+        jsr l_gg_rect
+        jsr l_gd_shrink
+        jsr l_gd_shrink
+        ldx l_ed_gs
+        ldy gg_big,x
+        sty l_gb_t
+        lda gb_row,y
+        sta l_es_or
+        lda gb_col,y
+        sta l_es_oc
+        jsr l_ed_pos
+        ldy l_gb_t
+        lda gb_row,y
+        cmp l_es_or
+        bne _moved
+        lda gb_col,y
+        cmp l_es_oc
+        beq _out
+_moved: lda gb_row,y                    ; from the smaller row to the larger
+        cmp l_es_or
+        bcc +
+        ldx l_es_or
+        sta l_es_or
+        txa
++       sta l_es_h
+_dr:    lda l_es_h
+        ldx l_ed_gs
+        jsr l_ed_drawrow
+        lda l_es_h
+        cmp l_es_or
+        beq _out
+        inc l_es_h
+        bra _dr
+_out:   rts
+
+; delete the selection l_es_r0 / c0 .. r1 / c1 of the text area (l_gb_t, l_gb_w set): the
+; first line keeps its start and gets the last line's end (or, if they don't fit together,
+; the end stays on its own line); the lines between go; the cursor where it started
+l_es_del:
+        lda l_es_r1                     ; the last line's end -> l_ed_tail
+        jsr l_ed_load
+        ldx l_es_c1
+        ldy #0
+-       lda l_gb_line,x
+        sta l_ed_tail,y
+        beq +
+        inx
+        iny
+        bra -
++       sty l_ed_tl
+        lda l_es_r0                     ; the first line's start
+        jsr l_ed_load
+        lda l_es_r1
+        sec
+        sbc l_es_r0
+        sta l_es_n                      ; lines after the first to go
+        lda l_es_c0
+        clc
+        adc l_ed_tl
+        cmp l_gb_w
+        beq _join
+        bcc _join
+        ldx l_es_c0                     ; too long together: the start alone ...
+        stx l_ed_len
+        lda #0
+        sta l_gb_line,x
+        lda l_es_r0
+        jsr l_ed_save
+        ldx #0                          ; ... and the end on the last line
+-       lda l_ed_tail,x
+        sta l_gb_line,x
+        beq +
+        inx
+        bra -
++       stx l_ed_len
+        lda l_es_r1
+        jsr l_ed_save
+        dec l_es_n                      ; (the last line stays)
+        bra _dels
+_join:  ldx l_es_c0                     ; the start and the end, one line
+        ldy #0
+-       lda l_ed_tail,y
+        sta l_gb_line,x
+        beq +
+        inx
+        iny
+        bra -
++       stx l_ed_len
+        lda l_es_r0
+        jsr l_ed_save
+_dels:  lda l_es_n
+        beq _cur
+        lda l_es_r0
+        inc a
+        jsr l_ed_delline
+        dec l_es_n
+        bra _dels
+_cur:   ldy l_gb_t
+        lda l_es_r0
+        sta gb_row,y
+        cmp gb_top,y                    ; (in view)
+        bcs +
+        sta gb_top,y
++       lda l_es_c0
+        sta gb_col,y
+        lda #$ff
+        sta l_es_gs
+        rts
+
+; the selection (l_es_range's ends; l_gb_t set) -> the clipboard, a K_RETURN between lines
+l_es_copy:
+        lda #0
+        sta l_es_ci
+        lda l_es_r0
+        sta l_es_k
+_line:  lda l_es_k
+        jsr l_ed_load
+        lda l_ed_len                    ; to: its end, or c1 on the last line
+        sta l_es_e
+        lda l_es_k
+        cmp l_es_r1
+        bne +
+        lda l_es_c1
+        sta l_es_e
++       ldy #0                          ; from: 0, or c0 on the first line
+        lda l_es_k
+        cmp l_es_r0
+        bne _ch
+        ldy l_es_c0
+_ch:    cpy l_es_e
+        bcs _eol
+        lda l_gb_line,y
+        jsr _put
+        iny
+        bra _ch
+_eol:   lda l_es_k
+        cmp l_es_r1
+        beq _done
+        lda #K_RETURN
+        jsr _put
+        inc l_es_k
+        bra _line
+_done:  lda l_es_ci
+        sta l_clip_n
+        rts
+_put:   ldx l_es_ci
+        cpx #L_CLIPMAX
+        bcs +
+        sta l_clip,x
+        inc l_es_ci
++       rts
+
+; text area X: the clipboard typed in at the cursor (over any selection), as if keyed: word
+; wrap and RETURNs as ever; one whole redraw after it
+l_es_paste:
+        stx l_es_x
+        lda #1
+        sta l_gui_later
+        jsr l_es_range
+        bcc +
+        lda #K_DEL
+        ldx l_es_x
+        jsr l_ed_key
++       lda #0
+        sta l_es_i
+_p:     ldx l_es_i
+        cpx l_clip_n
+        bcs _out
+        lda l_clip,x
+        ldx l_es_x
+        jsr l_ed_key
+        inc l_es_i
+        bra _p
+_out:   rts
+
+l_es_gs:        .byte $ff               ; the text area with a selection (or a drag), $ff none
+l_es_ar:        .byte 0                 ; its anchor's line and column
+l_es_ac:        .byte 0
+l_es_drag:      .byte 0
+l_es_r0:        .byte 0                 ; l_es_range: the selection's start and end
+l_es_c0:        .byte 0
+l_es_r1:        .byte 0
+l_es_c1:        .byte 0
+l_es_k:         .byte 0
+l_es_s:         .byte 0
+l_es_e:         .byte 0
+l_es_h:         .byte 0
+l_es_n:         .byte 0
+l_es_or:        .byte 0
+l_es_oc:        .byte 0
+l_es_ci:        .byte 0
+l_es_x:         .byte 0
+l_es_i:         .byte 0
 l_sel_gs:       .byte $ff               ; the text box with a selection (or a drag), $ff none
 l_sel_a:        .byte 0                 ; its anchor (the cursor is the other end)
 l_sel_drag:     .byte 0                 ; 1: the button held, dragging in it
@@ -5194,6 +5580,8 @@ _er:    ldy l_gb_t
         lda #$ff
         sta gt_bg
         jsr l_gb_text
+        lda l_gb_k                      ; (its selected part over it)
+        jsr l_es_show
         inc l_gb_k
         inc l_gb_e
         bra _er
@@ -7502,6 +7890,8 @@ l_ed_drawrow:
         adc #7
         sta d6_y1
         jsr l_white
+        lda l_ed_dr                     ; its selected part over it
+        jsr l_es_show
         ldy l_gb_t                      ; the caret
         lda gb_row,y
         cmp l_ed_dr
@@ -7566,6 +7956,23 @@ l_ed_key:
         sta l_ed_ot
         lda gb_n,y
         sta l_ed_on
+        ldx l_ed_gs                     ; a selection: typed over, or deleted
+        jsr l_es_range
+        bcc _keys
+        lda l_ed_kv
+        cmp #K_DEL
+        beq _sdel
+        cmp #K_RETURN
+        beq _srep
+        cmp #32
+        bcc _keys
+        cmp #127
+        bcs _keys
+_srep:  jsr l_es_del
+        bra _keys
+_sdel:  jsr l_es_del
+        jmp _done
+_keys:  ldy l_gb_t
         lda l_ed_kv
         cmp #K_RETURN
         bne +
@@ -7839,7 +8246,9 @@ _down:  lda gb_row,y
         bcs _done
         sta gb_row,y
         jsr l_ed_clamp
-_done:  ldx l_ed_gs                     ; keep the cursor's line in view
+_done:  lda #$ff                        ; (any key: the selection goes)
+        sta l_es_gs
+        ldx l_ed_gs                     ; keep the cursor's line in view
         jsr l_gb_vlgad
         ldy l_gb_t
         lda gb_row,y
@@ -7886,8 +8295,40 @@ _all:   ldx l_ed_gs
         rts
 
 ; a click in text area X (gr = its inside, l_gb_t its block): the keyboard, and the
-; cursor where it was clicked
+; cursor where it was clicked; held and dragged, a selection; clicked again soon, the word
 l_ed_click:
+        jsr l_ed_pos
+        ldy l_gb_t
+        cpx l_es_gs
+        bne _first
+        lda frame_count
+        sec
+        sbc l_sel_t
+        cmp #25                         ; (half a second)
+        bcs _first
+        jsr l_es_word
+        bra _foc
+_first: lda gb_row,y
+        sta l_es_ar
+        lda gb_col,y
+        sta l_es_ac
+        stx l_es_gs
+        lda #1
+        sta l_es_drag
+_foc:   lda frame_count
+        sta l_sel_t
+        ldy gg_win,x
+        lda gw_id,y
+        pha
+        lda gg_id,x
+        tax
+        pla
+        jsr gui_focus
+        clc
+        rts
+
+; the cursor of text area X where the pointer is (gr = its inside, l_gb_t its block); X kept
+l_ed_pos:
         stx l_ed_gs
         jsr l_ed_width
         sec                             ; row = (y - y0 - 1) / 8 + top
@@ -7927,14 +8368,6 @@ l_ed_click:
         sta gb_col,y
         jsr l_ed_clamp
         ldx l_ed_gs
-        ldy gg_win,x
-        lda gw_id,y
-        pha
-        lda gg_id,x
-        tax
-        pla
-        jsr gui_focus
-        clc
         rts
 
 ; a line from the server (APPEND) at the end of text area X (cut to its width)

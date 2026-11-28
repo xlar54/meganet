@@ -212,7 +212,14 @@ selection and DEL deletes it. A right click on a text box of the front window gi
 keyboard and opens Cut / Copy / Paste at the pointer (greyed when they can't be used;
 password boxes don't Cut or Copy). One selection at a time (`l_sel_*`), drawn white on navy
 while its box has the keyboard. The clipboard holds `L_CLIPMAX` characters; `GUI_CLIP` can put
-it in spare RAM in bank 0 instead of the program. Text areas (`GK_EDIT`) don't select yet.
+it in spare RAM in bank 0 instead of the program.
+
+Text areas (`GK_EDIT`) select the same way, across lines (`l_es_*`: an anchor line and
+column, the cursor the other end): drag, double-click a word, type over it, DEL, and the
+same right-click menu. Deleting a selection joins its first line's start to its last line's
+end (or keeps the end on its own line if together they'd be too long). Copying puts
+`K_RETURN` between lines; pasting into a text area types the clipboard in as keys (word wrap
+and new lines as ever), into a text box the line breaks become spaces.
 
 ## Keeping data out of the resident part
 
