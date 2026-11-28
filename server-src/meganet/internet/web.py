@@ -18,16 +18,18 @@ import asyncio
 import http.cookiejar
 
 from .. import permissions
-from ..protocol import GFlag, WFlag, CLIENT_MAX_H, LINKS_BUILD
+from ..protocol import GFlag, WFlag, CLIENT_MAX_H, LINKS_BUILD, BOLD_BUILD
 from ..ui import (Window, Label, TextBox, Password, TextView, TextArea, ListBox, DropDown,
-                  CheckBox, Button, MARGIN)
+                  CheckBox, Button, MARGIN, SCROLLBAR_W, CHAR_W)
 from . import webtext
 from .base import Integration
 
 WEB = permissions.register("internet.web", "Browse the web (text)", like="internet.use")
 WIN_WEB = 57
 WIN_W, WIN_H = 624, 166
-TEXT_W = 424                     # the page's text view
+TEXT_W = 424                     # the page's text view (50 characters a line)
+# ... with the links list hidden: as wide as a client text view's lines go (63 characters)
+TEXT_W_WIDE = 63 * CHAR_W + TextView.PAD + SCROLLBAR_W
 PAGE_LINES = 120                 # lines a page (the client's text views keep 128)
 HISTORY = 20                     # pages Back remembers (their text is kept: no reload)
 FORM_W = 520                     # the Fill In window
@@ -41,13 +43,14 @@ HOME = [
     "Type an address and click Go (or press RETURN):",
     "",
     "  example.com",
-    "  en.wikipedia.org/wiki/MEGA65",
+    "  en.wikipedia.org/wiki/Commodore_65",
     "",
     "or some words to search the web for them.",
     "",
-    "Pages come as text: no pictures, no JavaScript. Links are",
-    "numbered [1], [2]... in the text; click one in the list on the",
-    "right to open it.",
+    "Pages come as text: no pictures, no JavaScript.",       # (50 characters at most: the
+    "Links are blue and numbered [1], [2]...: click",        # text view's width)
+    "one in the text or in the list on the right.",
+    "Hide Links makes the text wider.",
 ]
 
 
@@ -66,6 +69,8 @@ class Tab:
         self.generation = 0          # bumped per load: a stale result is dropped
         self.jar = http.cookiejar.CookieJar()   # the sites' cookies, while the window is open
         self.form_win = None         # the Fill In window, if open
+        self.wide = False            # the links list hidden (Hide Links), the text wider
+        self.cols = None             # the width the page's lines were wrapped to
 
 
 class WebBrowser(Integration):
@@ -92,20 +97,28 @@ class WebBrowser(Integration):
         win = Window("Web Browser", 4, 13, WIN_W, WIN_H, win_id=WIN_WEB,
                      on_close=lambda w: self._closed(tab))
         win.add(Label(MARGIN, 4, 64, 10, "Address:"))
-        tab.address = win.add(TextBox(72, 2, 392, 12, tab.full_url[:63]))
+        typed = tab.address.value if getattr(tab, "address", None) else None  # (Hide Links:
+        tab.address = win.add(TextBox(72, 2, 392, 12,                         # what's typed
+                                      typed if typed is not None else tab.full_url[:63]))  # stays)
         win.add(Button(472, 0, 72, 16, "Go", GFlag.DEFAULT, on_click=lambda b: self.go(tab)))
         tab.back_b = win.add(Button(552, 0, 72, 16, "Back", on_click=lambda b: self.back(tab)))
-        tab.title = win.add(Label(MARGIN, 20, TEXT_W, 10, "", flags=GFlag.BOLD))
-        tab.links_l = win.add(Label(TEXT_W + 16, 20, WIN_W - TEXT_W - 16, 10, "Links:"))
-        tab.view = win.add(TextView(MARGIN, 32, TEXT_W, 110,     # (a click on a link: from
+        text_w = TEXT_W_WIDE if tab.wide else TEXT_W
+        tab.title = win.add(Label(MARGIN, 20, text_w, 10, "", flags=GFlag.BOLD))
+        tab.view = win.add(TextView(MARGIN, 32, text_w, 110,     # (a click on a link: from
                                     on_select=lambda g, i, d: self.click_text(tab, i)))  # 2.6)
-        tab.links = win.add(ListBox(TEXT_W + 16, 32, WIN_W - TEXT_W - 16, 110,
-                                    on_select=lambda g, i, d: self.follow(tab, i)))
+        if tab.wide:                                 # Hide Links: no list, the text wider
+            tab.links_l = tab.links = None
+        else:
+            tab.links_l = win.add(Label(TEXT_W + 16, 20, WIN_W - TEXT_W - 16, 10, "Links:"))
+            tab.links = win.add(ListBox(TEXT_W + 16, 32, WIN_W - TEXT_W - 16, 110,
+                                        on_select=lambda g, i, d: self.follow(tab, i)))
         tab.prev_b = win.add(Button(MARGIN, 146, 104, 16, "Prev Page",
                                     on_click=lambda b: self.turn(tab, -1)))
         tab.next_b = win.add(Button(120, 146, 104, 16, "Next Page",
                                     on_click=lambda b: self.turn(tab, 1)))
         tab.page_l = win.add(Label(232, 150, 200, 10, ""))
+        win.add(Button(WIN_W - 104, 146, 104, 16, "Show Links" if tab.wide else "Hide Links",
+                       on_click=lambda b: self.toggle_links(tab)))
         tab.win = win
         win.show(tab.session)
         self.show(tab)
@@ -113,14 +126,35 @@ class WebBrowser(Integration):
     def columns(self, tab):
         return tab.view.columns()
 
+    def toggle_links(self, tab):
+        """Hide Links / Show Links: the window again, the text re-wrapped to its new width."""
+        tab.wide = not tab.wide
+        self._window(tab)
+
+    def fit(self, tab):
+        """The page's lines wrapped to the view's width (after Hide / Show Links, or Back to a
+        page wrapped before it changed), at about the same place in it."""
+        cols = self.columns(tab)
+        if tab.page is None or tab.cols == cols:
+            tab.cols = cols
+            return
+        before = max(1, len(tab.lines))
+        tab.lines = (webtext.wrap_links(tab.page.paragraphs, cols)
+                     or ["(This page is empty.)"])
+        tab.at = tab.at * len(tab.lines) // before // PAGE_LINES * PAGE_LINES
+        tab.cols = cols
+
     def show(self, tab, status=None):
         """Put the page (or the start page) in the window, at tab.at."""
+        self.fit(tab)
         page = tab.page
         if status is not None:
             tab.title.set_text(status[:TEXT_W // 8])
         else:
             tab.title.set_text((page.title if page else "Web Browser")[:TEXT_W // 8])
         part = tab.lines[tab.at:tab.at + PAGE_LINES]
+        if (tab.session.build or 0) < BOLD_BUILD:            # (older clients: headings in
+            part = [webtext.upper_bold(line) for line in part]   # capitals, not bold)
         if (tab.session.build or 0) < LINKS_BUILD:           # (older clients: no blue links)
             part = [webtext.plain(line) for line in part]
         if page and page.note and tab.at + PAGE_LINES >= len(tab.lines):
@@ -128,10 +162,12 @@ class WebBrowser(Integration):
         tab.view.set_lines(part, top=True)
         links = page.links if page else []
         forms = page.forms if page else []
-        tab.links.set_rows(["%d %s" % (i + 1, text) for i, (text, _) in enumerate(links)] +
-                           ["Form %d: %s" % (i + 1, f.summary()) for i, f in enumerate(forms)])
-        tab.links_l.set_text(("Links (%d)%s:" % (len(links), ", forms" if forms else ""))
-                             if links or forms else "Links:")
+        if tab.links is not None:                    # (Hide Links: none)
+            tab.links.set_rows(["%d %s" % (i + 1, text) for i, (text, _) in enumerate(links)] +
+                               ["Form %d: %s" % (i + 1, f.summary())
+                                for i, f in enumerate(forms)])
+            tab.links_l.set_text(("Links (%d)%s:" % (len(links), ", forms" if forms else ""))
+                                 if links or forms else "Links:")
         pages = max(1, (len(tab.lines) + PAGE_LINES - 1) // PAGE_LINES)
         here = tab.at // PAGE_LINES + 1
         tab.page_l.set_text("Page %d of %d" % (here, pages) if pages > 1 else "")
@@ -188,6 +224,7 @@ class WebBrowser(Integration):
         tab.page = page
         tab.lines = (webtext.wrap_links(page.paragraphs, self.columns(tab))
                      or ["(This page is empty.)"])
+        tab.cols = self.columns(tab)
         tab.at = 0
         self.set_address(tab, page.url)
         self.show(tab)
@@ -327,6 +364,7 @@ class WebBrowser(Integration):
             return None
         tab.generation += 1                          # (a load in progress is dropped)
         tab.page, tab.lines, tab.at = tab.history.pop()
+        tab.cols = None                              # (wrapped when? show() re-wraps if need be)
         self.set_address(tab, tab.page.url if tab.page else "")
         self.show(tab)
         return None

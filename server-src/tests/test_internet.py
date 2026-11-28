@@ -5,6 +5,7 @@ import socket
 import unittest
 
 from meganet.internet import WIN_INTERNET, webtext
+from meganet.internet import web
 from meganet.internet.web import WIN_WEB, PAGE_LINES
 from meganet.protocol import Kind
 from tests.test_server import ServerTest
@@ -28,7 +29,7 @@ class WebTextTest(unittest.TestCase):
         page = webtext.html_to_page(PAGE, "https://site.example/a/b.html")
         self.assertEqual(page.title, "A Test Page")
         self.assertEqual(page.paragraphs, [
-            "HELLO", "",
+            "\x05Hello\x06", "",                        # (an h1: bold)
             'Some bold text with a \x03link to next\x04[1] and "quotes" & cafe.', "",
             "* one", "* two \x03other\x04[2]", "",
             "nothingtop",                        # (no numbers: not links to follow)
@@ -115,7 +116,7 @@ class BrowserTest(ServerTest):
         await self.go(a, w, "site.example/a/b.html")
         await a.wait_for(lambda: self.labels(w)[1] == "A Test Page", "the page")
         self.assertEqual(self.fetched, ["https://site.example/a/b.html"])
-        self.assertIn("HELLO", self.text(w))
+        self.assertIn("\x05Hello\x06", self.text(w))                # (the h1: bold)
         self.assertEqual(self.links(w), ["1 link to next", "2 other"])
         self.assertEqual(self.labels(w)[2], "Links (2):")
         # a link: opened; Back: the page before, without fetching it again
@@ -140,6 +141,34 @@ class BrowserTest(ServerTest):
         await a.wait_for(lambda: w.gadgets[gid_of(w, Kind.TEXTBOX)]["text"]
                          == "https://site.example/a/b.html", "back again")
         del self.fetched[2]
+        # Hide Links: no list, the text wider (63 characters); Show Links: back again
+        def has_button(text):
+            win = a.windows.get(WIN_WEB)
+            return win is not None and win.done and any(g["text"] == text
+                                                        for g in win.gadgets.values())
+        a.click_text(w.id, "Hide Links")
+        await a.wait_for(lambda: has_button("Show Links"), "hidden")
+        w = a.windows[WIN_WEB]
+        self.assertFalse(any(g["kind"] == Kind.LISTBOX for g in w.gadgets.values()))
+        self.assertEqual(w.gadgets[gid_of(w, Kind.TEXTVIEW)]["box"][2], web.TEXT_W_WIDE)
+        await a.wait_for(lambda: "\x05Hello\x06" in self.text(w), "the page again")
+        a.click_text(w.id, "Show Links")
+        await a.wait_for(lambda: has_button("Hide Links"), "shown")
+        w = a.windows[WIN_WEB]
+        await a.wait_for(lambda: self.links(w) == ["1 link to next", "2 other"], "the list")
+        # a long page wrapped again by Hide Links: still its first page, page n of m shown
+        await self.go(a, w, "long.example")
+        await a.wait_for(lambda: self.labels(w)[-1] == "Page 1 of 3", "long")
+        a.click_text(w.id, "Hide Links")
+        await a.wait_for(lambda: has_button("Show Links"), "hidden (long)")
+        w = a.windows[WIN_WEB]
+        await a.wait_for(lambda: self.text(w) and self.text(w)[0] == "line 0", "its top")
+        self.assertEqual(self.labels(w)[-1], "Page 1 of 3")
+        self.assertFalse(a.enabled(w.id, "Prev Page"))
+        a.click_text(w.id, "Show Links")
+        await a.wait_for(lambda: has_button("Hide Links"), "shown (long)")
+        w = a.windows[WIN_WEB]
+        self.fetched.pop()
         # words: a search
         await self.go(a, w, "mega65 games")
         await a.wait_for(lambda: len(self.fetched) == 3, "the search")
@@ -179,6 +208,23 @@ class LinkMarksTest(unittest.TestCase):
         self.assertTrue(lines[1].startswith(on), lines)               # (still blue)
         self.assertEqual(webtext.plain(" ".join(lines)).split(),
                          "see a long link text that wraps[1] end".split())
+
+    def test_bold_headings_wrap(self):
+        """A heading is bold; one that wraps starts each line bold again; older clients get
+        it in capitals (upper_bold); plain() takes every mark out."""
+        b_on, b_off = "\x05", "\x06"
+        page = webtext.html_to_page("<h2>A rather long heading that wraps</h2><h3>Small</h3>"
+                                    "<p>text</p>", "https://x.example/")
+        self.assertEqual(page.paragraphs[0], b_on + "A rather long heading that wraps" + b_off)
+        self.assertIn("Small", page.paragraphs)                       # (h3: plain)
+        lines = webtext.wrap_links(page.paragraphs, 16)
+        self.assertTrue(all(len(x) <= 16 for x in lines), lines)
+        heading = [x for x in lines if b_on in x]
+        self.assertGreater(len(heading), 1, lines)
+        self.assertTrue(all(x.startswith(b_on) for x in heading), heading)
+        self.assertEqual(webtext.upper_bold(heading[0]), webtext.plain(heading[0]).upper())
+        self.assertEqual(webtext.upper_bold("a " + b_on + "b" + b_off + " c"), "a B c")
+        self.assertEqual(webtext.plain(b_on + "x\x03y\x04" + b_off), "xy")
 
     def test_link_at(self):
         """A click's line and character cell -> the link's number (the marks take no room)."""

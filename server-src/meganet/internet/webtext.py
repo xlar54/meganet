@@ -497,8 +497,8 @@ class _Text(html.parser.HTMLParser):
         line = "".join(self.cur).replace(LINK_ON + LINK_OFF, "")
         if not self.pre:
             line = re.sub(r"\s+", " ", line).strip()
-        if self.heading in ("h1", "h2") and line:
-            line = line.upper()
+        if self.heading in ("h1", "h2") and line:    # bold (in capitals for clients before
+            line = BOLD_ON + line + BOLD_OFF         # 2.6: upper_bold)
         if re.match(r"^\s*(\*|\d+\.)\s*$", line):    # a bullet with nothing left after it
             line = ""
         if line:
@@ -655,22 +655,32 @@ def html_to_page(text, url, note=None):
 
 
 def wrap_links(paragraphs, width):
-    """wrap(), for text with links marked (LINK_ON ... LINK_OFF): a link that goes on to the
-    next line starts it again (the client starts each line in the plain colour), and the
-    lines are a character shorter to leave room for that."""
+    """wrap(), for text with links (LINK_ON ... LINK_OFF) and bold (BOLD_ON ... BOLD_OFF:
+    headings) marked: one that goes on to the next line starts it again (the client starts
+    each line plain), and the lines are two characters shorter to leave room for that (the
+    client counts the marks when it wraps, so it never wraps these again)."""
     out = []
     for para in paragraphs:
-        on = False
-        for line in wrap([para], max(10, width - 1)):
-            if on and line:
-                line = LINK_ON + line
+        link = bold = False
+        for line in wrap([para], max(10, width - 2)):
+            if line:
+                line = (LINK_ON if link else "") + (BOLD_ON if bold else "") + line
             for ch in line:
-                if ch == LINK_ON:
-                    on = True
-                elif ch == LINK_OFF:
-                    on = False
+                if ch in (LINK_ON, LINK_OFF):
+                    link = ch == LINK_ON
+                elif ch in (BOLD_ON, BOLD_OFF):
+                    bold = ch == BOLD_ON
             out.append(line)
     return out
+
+
+BOLD_SPAN = re.compile(BOLD_ON + "([^" + BOLD_OFF + "]*)(?:" + BOLD_OFF + "|$)")
+
+
+def upper_bold(line):
+    """A line for clients before 2.6, which don't draw bold: its bold text in capitals
+    instead (as headings were before)."""
+    return BOLD_SPAN.sub(lambda m: m.group(1).upper(), line)
 
 
 LINK_NUMBER = re.compile(r"\[(\d+)\]")
@@ -706,8 +716,9 @@ def link_at(lines, row, col):
 
 
 def plain(line):
-    """A line without the link marks (for clients before LINKS_BUILD)."""
-    return line.replace(LINK_ON, "").replace(LINK_OFF, "")
+    """A line without the link and bold marks (for clients before LINKS_BUILD; the News
+    Feeds' summaries)."""
+    return "".join(ch for ch in line if ch not in NO_ROOM)
 
 
 def wrap(paragraphs, width):

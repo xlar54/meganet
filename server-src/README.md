@@ -906,9 +906,15 @@ key with `permissions.register(..., like="internet.use")`.
   C.SELECT on the text view with line * 64 + character cell (`client-src/lib/gui/
   view_click.asm`, only for a line with a link mark in it), and `webtext.link_at` reads on
   from there to the link's end and the "[n]" after it.
+- **Hide Links / Show Links** (bottom right): the window again without the links list, the
+  text view 63 characters wide instead of 50 (as wide as a client text view's lines go),
+  and the page wrapped again to fit at about the same place (`WebBrowser.fit`, also for a
+  page Back returns to). It lasts while the window's session does.
+- Headings h1 and h2 are bold (BOLD_ON / BOLD_OFF, carried on to each line of a heading that
+  wraps, as links are); clients before 2.6 get them in capitals instead (`upper_bold`).
 - What it does with HTML (`webtext.py`): scripts, styles, `<nav>`, and elements that are
   `hidden`, `aria-hidden` or `role="navigation"` are left out; with a `<main>`, only it is
-  shown. Headings h1/h2 in capitals, lists with `*` / `1.`, `<pre>` kept, pictures as their
+  shown. Headings h1/h2 bold, lists with `*` / `1.`, `<pre>` kept, pictures as their
   `[alt text]`, text boxes as `[______]`. Everything becomes plain ASCII (curly quotes
   straight, accents off).
 - Pages load in the background (a task and a thread): "Loading ..." shows, the session can
