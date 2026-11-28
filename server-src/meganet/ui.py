@@ -152,7 +152,7 @@ class AreaWindow:
                                    on_select=on_select))
         if about:
             self.about_view = self.win.add(TextView(MARGIN, bottom + 4, AREA_LIST_W, about_h,
-                                                    about_lines))
+                                                    about_lines, from_top=True))
         return lst
 
     def list_option(self, rows, selected, on_select, w=80):
@@ -448,9 +448,13 @@ class TextView(Gadget):
     CLIENT_LINES = 128      # wrapped lines the client keeps
     PAD = 6                 # the client's inner margins, left + right
 
-    def __init__(self, x, y, w, h, lines=(), **kw):
+    def __init__(self, x, y, w, h, lines=(), from_top=False, **kw):
+        """`from_top`: a page to read from its first line (an area window's description of
+        the picked item), not a log that follows its newest line; set_lines() and the
+        window's opening scroll it back to the top."""
         super().__init__(x, y, w, h, "", **kw)
         self.lines = list(lines)
+        self.from_top = from_top
 
     def columns(self):
         """Characters per line on the client, after its margins and scroll bar."""
@@ -459,6 +463,8 @@ class TextView(Gadget):
     def send_contents(self):
         for line in self.lines:
             self._append(line)
+        if self.from_top and self.lines:
+            self.scroll_to(0)
 
     def append(self, line):
         self.lines.append(line)
@@ -471,11 +477,13 @@ class TextView(Gadget):
             self.append("")
         self.append(line)
 
-    def set_lines(self, lines, top=False):
+    def set_lines(self, lines, top=None):
         """Replace what it shows, in place: SET_TEXT "" empties it on the client, then an
         APPEND a line (the client redraws it once, at its next frame). It follows the new
         lines down, as a chat does; top=True scrolls it back to the first line after
-        (SET_VALUE 0: a page to read from the start)."""
+        (SET_VALUE 0: a page to read from the start). top=None: the view's from_top."""
+        if top is None:
+            top = self.from_top
         self.lines = list(lines)[-self.KEEP_LINES:]
         if self.shown:
             self._send(S.SET_TEXT, Writer().u8(self.window.win_id).u8(self.gid).str(""))

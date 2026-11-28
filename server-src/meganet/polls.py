@@ -240,7 +240,8 @@ class VotingWindow:
                                                                  "State")))
         self.list = win.add(ListBox(8, AREA_TOP + 12, AREA_LIST_W, 38, rows,
                                     on_select=self._pick))
-        self.about = win.add(TextView(8, 68, AREA_LIST_W, 28, self.description()))
+        self.about = win.add(TextView(8, 68, AREA_LIST_W, 28, self.description(),
+                                      from_top=True))
         self.choices = win.add(ListBox(8, 100, AREA_LIST_W, AREA_BOTTOM - 100,
                                        self.choice_rows(), on_select=self._pick_choice))
         self.vote_b = a.command("Vote", self._vote, default=True)

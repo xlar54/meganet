@@ -186,6 +186,24 @@ class LibrariesTest(FileLibraryBase):
 
 
 class FilesTest(FileLibraryBase):
+    async def test_description_reads_from_the_top(self):
+        """A picked file's description is a page to read from its first line: the view is
+        scrolled back to the top (SET_VALUE 0) after its lines, not left following them
+        down as a chat does."""
+        d = self.server.db
+        lib_id = self.library("Tools", files=[("LONG", "PRG", "long.prg", b"\x01\x08")])
+        f = d.library_files(lib_id)[0]
+        d.update_library_file(f["id"], f["name"], f["type"],
+                              "\n".join("Line %d of the description." % i for i in range(8)),
+                              f["path"], f["size"])
+        w = await self.into(self.bob, "Tools")
+        view = w.gadgets[gadget_of(w, Kind.TEXTVIEW)]
+        view["value"] = 99                          # (as if scrolled down)
+        await self.pick_row(self.bob, WIN_FILES, "LONG")
+        await self.bob.wait_for(lambda: len(view["lines"]) > 8, "description shown")
+        await self.bob.wait_for(lambda: view.get("value") == 0, "scrolled to the top")
+        self.assertEqual(view["lines"][1], "Line 0 of the description.")
+
     async def test_add_edit_and_download_to_a_drive(self):
         alice, bob, d = self.alice, self.bob, self.server.db
         lib_id = self.library("Games")
