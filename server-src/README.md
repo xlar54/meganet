@@ -912,6 +912,13 @@ key with `permissions.register(..., like="internet.use")`.
   page Back returns to). It lasts while the window's session does.
 - Headings h1 and h2 are bold (BOLD_ON / BOLD_OFF, carried on to each line of a heading that
   wraps, as links are); clients before 2.6 get them in capitals instead (`upper_bold`).
+- Text in `<center>`, `align="center"` or `text-align: center` is centred (the paragraph
+  marked with `webtext.CENTER`, which `wrap_links` turns into spaces in front).
+- A form's place in the text is a button, **[ Form n ]**, bold and blue: a click on it opens
+  Fill In, as the list's "Form n" row does.
+- While a page loads, 2.6 clients show the hourglass pointer (`S.POINTER` 1, then 0 when it's
+  in, failed, or was dropped by Back or closing the window; a newer load keeps it). Unlike
+  the client's own busy pointer, clicks and keys still work: Back, Go, the close box.
 - What it does with HTML (`webtext.py`): scripts, styles, `<nav>`, and elements that are
   `hidden`, `aria-hidden` or `role="navigation"` are left out; with a `<main>`, only it is
   shown. Headings h1/h2 bold, lists with `*` / `1.`, `<pre>` kept, pictures as their

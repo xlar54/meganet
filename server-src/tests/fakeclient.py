@@ -214,6 +214,8 @@ class FakeClient:
         self.desk_line = None    # S.DESK_LINE's,
         self.badges = {}         # S.DESK_BADGE: slot -> text (only the ones showing)
         self.desk_clock = None   # S.DESK_CLOCK's
+        self.busy_pointer = False    # S.POINTER: the hourglass now?
+        self.pointers = []           # ... each one, in order
         self.events = []         # ("open" / "close" / "icon", window title or slot), in order
         self.storage = FakeStorage()   # drives 8-11 and an SD card (the File Library)
         self.caps = 0            # what send_hello said this client can do
@@ -567,6 +569,10 @@ class FakeClient:
         elif t == S.DESK_CLOCK:
             assert self.build >= 7, "S.DESK_CLOCK for a client that doesn't know it"
             self.desk_clock = r.str()
+        elif t == S.POINTER:
+            assert self.build >= 8, "S.POINTER for a client that doesn't know it"
+            self.busy_pointer = bool(r.u8())
+            self.pointers.append(self.busy_pointer)
         elif t == S.DESK_BADGE:
             slot, text = r.u8(), r.str()
             assert slot < DESK_SLOTS and len(text) <= BADGE_MAX, "bad badge"

@@ -195,10 +195,18 @@ class WebBrowser(Integration):
         if body is None and not getattr(tab, "form_load", False):
             tab.session.log("web: %s" % url)
         tab.form_load = False
+        tab.session.pointer(True)                    # (the hourglass while it loads: 2.6)
         tab.loading = asyncio.ensure_future(self._load(tab, url, tab.generation, body, body_type))
         return None
 
     async def _load(self, tab, url, generation, body=None, body_type=None):
+        try:
+            await self._fetch_and_show(tab, url, generation, body, body_type)
+        finally:                                     # the arrow again, unless a newer load
+            if generation == tab.generation:         # took over (it has the hourglass now)
+                tab.session.pointer(False)
+
+    async def _fetch_and_show(self, tab, url, generation, body, body_type):
         try:
             page = await asyncio.to_thread(self.fetch, url, jar=tab.jar, body=body,
                                            body_type=body_type)
@@ -368,6 +376,10 @@ class WebBrowser(Integration):
         if not tab.history:
             return None
         tab.generation += 1                          # (a load in progress is dropped)
+        if tab.loading is not None:
+            tab.loading.cancel()
+            tab.loading = None
+            tab.session.pointer(False)
         tab.page, tab.lines, tab.at = tab.history.pop()
         tab.cols = None                              # (wrapped when? show() re-wraps if need be)
         self.set_address(tab, tab.page.url if tab.page else "")
@@ -389,6 +401,8 @@ class WebBrowser(Integration):
         if tab.loading is not None:
             tab.loading.cancel()
             tab.loading = None
+            if not tab.session.closed:
+                tab.session.pointer(False)
         self.tabs.pop(tab.session, None)
 
     def disconnected(self, session):

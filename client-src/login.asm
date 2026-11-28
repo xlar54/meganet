@@ -467,6 +467,8 @@ login_lost:
         jsr far_cv_off                  ; (Paint: the same)
         jsr sprites_off                 ; (the server's sprites)
         jsr gui_close_all
+        lda #0                          ; (the server's hourglass, if a page was loading)
+        sta server_pointer
         lda #NS_READY                   ; (DHCP is still good)
         sta net_state
         jsr login_open

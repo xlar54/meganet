@@ -610,7 +610,8 @@ gui_swap:
         rol
         rts
 
-; A = 1: busy, the hourglass pointer, input ignored; 0: the arrow again
+; A = 1: busy, the hourglass pointer, input ignored; 2: the hourglass, input still taken
+; (something going on that doesn't stop you: a web page loading); 0: the arrow again
 gui_busy:
         cmp l_busy
         beq _same
@@ -635,10 +636,10 @@ _same:  rts
 l_busy:         .byte 0
 gui_open_restore: .byte 1               ; 1: gui_win_open of a minimized window restores it;
                                         ; 0: it stays minimized (the program sets it)
-l_ptr_o_lo:     .byte <l_gui_arrow_o, <l_gui_glass_o
-l_ptr_o_hi:     .byte >l_gui_arrow_o, >l_gui_glass_o
-l_ptr_f_lo:     .byte <l_gui_arrow_f, <l_gui_glass_f
-l_ptr_f_hi:     .byte >l_gui_arrow_f, >l_gui_glass_f
+l_ptr_o_lo:     .byte <l_gui_arrow_o, <l_gui_glass_o, <l_gui_glass_o
+l_ptr_o_hi:     .byte >l_gui_arrow_o, >l_gui_glass_o, >l_gui_glass_o
+l_ptr_f_lo:     .byte <l_gui_arrow_f, <l_gui_glass_f, <l_gui_glass_f
+l_ptr_f_hi:     .byte >l_gui_arrow_f, >l_gui_glass_f, >l_gui_glass_f
 
 ; the pointer where the mouse is (sprites are placed in 320-wide units)
 l_gui_pointer:
@@ -3748,8 +3749,9 @@ gui_update:
         beq +
         jsr l_drag_show
 +       jsr l_nt_flash
-        lda l_busy                      ; busy (the hourglass): no clicks or keys
-        beq +
+        lda l_busy                      ; busy (the hourglass, 1): no clicks or keys (2: the
+        cmp #1                          ; hourglass only)
+        bne +
         clc
         rts
 +       lda l_sel_drag                  ; dragging in a text box: the selection follows

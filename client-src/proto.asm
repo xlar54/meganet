@@ -232,7 +232,7 @@ _types: .byte S_HELLO, S_LOGIN_RESULT, S_WIN_OPEN, S_WIN_CLOSE, S_GADGET, S_SET_
         .byte S_SPRITE, S_SPRITE_MOVE, S_SPRITE_OFF
         .byte S_SID_PLAY, S_SID_STOP, S_SID_PAUSE
         .byte S_TICKER, S_DESK_LINE, S_DESK_BADGE, S_DESK_CLOCK
-        .byte S_SKIN, S_FONT
+        .byte S_SKIN, S_FONT, S_POINTER
 _n = * - _types
 _jumps: .word pm_hello, pm_login, pm_win_open, pm_win_close, pm_gadget, pm_set_text
         .word pm_set_value, pm_focus, pm_alert, pm_win_done, pm_list_rows, pm_append
@@ -246,8 +246,18 @@ _jumps: .word pm_hello, pm_login, pm_win_open, pm_win_close, pm_gadget, pm_set_t
         .word far_sprite, pm_sprite_move, pm_sprite_off                   ; (sprites.asm)
         .word pm_sid_play, pm_sid_stop, pm_sid_pause                      ; (sidplay.asm)
         .word far_ticker, far_desk_line, far_desk_badge, far_desk_clock                  ; (desk.asm: overlay)
-        .word pm_skin, pm_font
+        .word pm_skin, pm_font, pm_pointer
         .cerror (_jumps - _types) != _n, "a message without its handler"
+
+; S.POINTER: u8 busy: 1 the hourglass (clicks and keys still taken: gui_busy 2), 0 the
+; arrow. busy_frame shows it whenever the client isn't busy itself
+S_POINTER = $3e
+pm_pointer:
+        jsr rd_u8
+        and #1                          ; (1 -> 2)
+        asl
+        sta server_pointer
+        rts
 
 ; S.SKIN: u8 skin (lib/gui GUI_SKIN_*): the GUI's colours and shapes, everything drawn again
 S_SKIN = $3b
@@ -1207,5 +1217,6 @@ busy_frame:
         beq _off
 _on:    lda #1
         jmp gui_busy
-_off:   lda #0
+_off:   lda server_pointer              ; (0, or 2: S.POINTER's hourglass)
         jmp gui_busy
+server_pointer: .byte 0

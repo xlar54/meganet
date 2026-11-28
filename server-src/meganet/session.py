@@ -36,7 +36,7 @@ from . import db as dbmod
 from . import fonts
 from . import karma
 from . import serverlog
-from .protocol import (TOAST_NO_SLOT, clean_text, S, C, Writer, Deframer, ProtocolError, VERSION, LOGIN_NEW_USER,
+from .protocol import (TOAST_NO_SLOT, POINTER_BUILD, clean_text, S, C, Writer, Deframer, ProtocolError, VERSION, LOGIN_NEW_USER,
                        SELECT_DOUBLE, SERVER_WIN_FIRST, SERVER_WIN_LAST, NOTIFY_SLOTS,
                        NOTIFY_HINT_MAX, SLOT_STATUS, Icon, WFlag, Caps, palette_rgb, SPRITES,
                        SPRITE_W, SPRITE_H, SPRITE_COLOURS,
@@ -227,6 +227,12 @@ class Session:
         take the keyboard or mouse; a click on it acts as a NOTIFY_CLICK of `slot`."""
         self.send(S.TOAST, Writer().u8(max(1, min(255, seconds)))
                   .u8(TOAST_NO_SLOT if slot is None else slot).str(clean_text(text)[:72]))
+
+    def pointer(self, busy):
+        """The hourglass pointer (busy) or the arrow (S.POINTER; clicks and keys still work).
+        Clients before POINTER_BUILD don't know it: nothing is sent to them."""
+        if (self.build or 0) >= POINTER_BUILD and not self.closed:
+            self.send(S.POINTER, Writer().u8(1 if busy else 0))
 
     def sound(self, sound):
         """Play one of the client's sounds (S.SOUND)."""

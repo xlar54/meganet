@@ -117,6 +117,8 @@ class BrowserTest(ServerTest):
         await a.wait_for(lambda: self.labels(w)[1] == "A Test Page", "the page")
         self.assertEqual(self.fetched, ["https://site.example/a/b.html"])
         self.assertIn("\x05Hello\x06", self.text(w))                # (the h1: bold)
+        await a.wait_for(lambda: a.pointers == [True, False], "the hourglass while it loaded")
+        self.assertFalse(a.busy_pointer)
         self.assertEqual(self.links(w), ["1 link to next", "2 other"])
         self.assertEqual(self.labels(w)[2], "Links (2):")
         # a link: opened; Back: the page before, without fetching it again
@@ -188,6 +190,41 @@ class BrowserTest(ServerTest):
         rows = self.server.db.log_entries(text="web: https://long.example")[0]
         self.assertTrue(rows, "the URL is in the Server Log")
         self.assertEqual(rows[0]["area"], "internet")
+
+    async def test_hourglass_and_older_clients(self):
+        """S.POINTER only for 2.6 clients; a load replaced by another keeps the hourglass
+        until the last one is in; Back drops a load and the hourglass with it."""
+        import threading
+        old = await self.signed_on("alice", build=7)            # (it would assert on POINTER)
+        w = await self.browser_window(old)
+        await self.go(old, w, "site.example/a/b.html")
+        await old.wait_for(lambda: self.labels(w)[1] == "A Test Page", "loaded")
+        self.assertEqual(old.pointers, [])
+        b = await self.signed_on("bob", build=100)
+        self.server.db.set_user_role(self.server.db.user("bob")["id"],
+                                     self.server.db.role_by_name("Sysop")["id"])
+        self.server.permissions_changed(user_id=self.server.db.user("bob")["id"])
+        await b.wait_for(lambda: "Internet" in b.menu_items("Areas"), "bob may")
+        gate = threading.Event()
+        plain_fetch = self.browser.fetch
+
+        def slow(url, **kw):
+            if "slow" in url:
+                gate.wait(5)
+            return plain_fetch(url, **kw)
+        self.browser.fetch = slow
+        w = await self.browser_window(b)
+        await self.go(b, w, "slow.example")
+        await b.wait_for(lambda: b.busy_pointer, "hourglass")
+        await self.go(b, w, "site.example/a/b.html")              # (replaces it)
+        await b.wait_for(lambda: self.labels(w)[1] == "A Test Page", "the second")
+        self.assertFalse(b.busy_pointer)
+        self.assertEqual(b.pointers, [True, True, False])
+        await self.go(b, w, "slow.example")
+        await b.wait_for(lambda: b.busy_pointer, "hourglass again")
+        b.click_text(w.id, "Back")
+        await b.wait_for(lambda: not b.busy_pointer, "Back: the arrow")
+        gate.set()
 
     async def test_new_users_cant(self):
         await self.signed_on("alice")

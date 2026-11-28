@@ -219,6 +219,9 @@ class S(IntEnum):
     DESK_CLOCK = 0x3D    # str text  (the date and time, "Jan 12, 2026 14:05 UTC": in the
                          # ticker's tag, where older clients say NOW; sent when the minute
                          # changes. Clients from DESK_CLOCK_BUILD; older ones ignore it)
+    POINTER = 0x3E       # u8 busy: 1 the hourglass pointer (a page loading), 0 the arrow
+                         # again. Unlike the client's own busy pointer, clicks and keys still
+                         # work. Clients from POINTER_BUILD; older ones ignore it
     CANVAS_PEN = 0x31    # u8 mode (CanvasPen), u8 colour (a palette entry), u8 size (1-16):
                          # what the client draws at once while the mouse is held, before the
                          # server's CANVAS_RECT comes
@@ -422,6 +425,7 @@ def unbold(s):
 
 
 DESK_CLOCK_BUILD = 7     # S.DESK_CLOCK
+POINTER_BUILD = 8        # S.POINTER
 BADGE_MAX = 3            # S.DESK_BADGE: characters
 BADGE_DOT = "*"
 
