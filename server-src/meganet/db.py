@@ -358,6 +358,8 @@ USER_COLUMNS = [("role_id", "INTEGER REFERENCES roles(id)"),
                 ("font", "INTEGER NOT NULL DEFAULT 0"),
                 # the chat room's "Times (UTC)" box: each message with its date and time
                 ("chat_times", "INTEGER NOT NULL DEFAULT 0"),
+                # the chat room's "Blank lines" box: a blank line between messages
+                ("chat_spaced", "INTEGER NOT NULL DEFAULT 1"),
                 # when they last signed off (User Search's "Last seen"; none yet: last_login)
                 ("last_seen", "INTEGER"),
                 # the member who referred them (sign-up's "Referred by"), if any
@@ -939,7 +941,8 @@ class Database:
     _USER_SQL = ("SELECT u.id, u.name, u.created, u.role_id, r.name AS role, u.first_name, "
                  "u.last_name, u.email, u.location, u.birthdate, u.about, u.last_login, "
                  "u.karma, u.tos_agreed, u.credits, u.ring_away, u.show_ticker, u.locked, "
-                 "u.referred_by, u.skin, u.font, u.chat_times, u.last_seen FROM users u "
+                 "u.referred_by, u.skin, u.font, u.chat_times, u.chat_spaced, u.last_seen "
+                 "FROM users u "
                  "LEFT JOIN roles r ON r.id = u.role_id ")
 
     def user(self, name=None, user_id=None):
@@ -1039,6 +1042,11 @@ class Database:
     def set_chat_times(self, user_id, on):
         with self.conn:
             self.conn.execute("UPDATE users SET chat_times = ? WHERE id = ?",
+                              (1 if on else 0, user_id))
+
+    def set_chat_spaced(self, user_id, on):
+        with self.conn:
+            self.conn.execute("UPDATE users SET chat_spaced = ? WHERE id = ?",
                               (1 if on else 0, user_id))
 
     def set_font(self, user_id, font):

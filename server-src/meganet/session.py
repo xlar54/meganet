@@ -133,6 +133,7 @@ class Session:
         self.skin = 0                # and its "Look" (protocol.Skin; send_skin)
         self.font = 0                # and its "Font" (meganet/fonts; send_font)
         self.chat_times = False      # chat rooms: "Times (UTC)" before each message
+        self.chat_spaced = True      # chat rooms: "Blank lines" between messages
         self.sid_playing = None      # (key, song) of the SID tune it's playing (play_sid)
         self.sid_now = None          # and what SID Music says about it (sidlib.py)
         self.last_ring = -RING_GAP
@@ -611,6 +612,7 @@ class Session:
         self.skin = row["skin"] if row["skin"] in SKIN_NAMES else 0
         self.font = row["font"] if 0 <= row["font"] < len(fonts.FONTS) else 0
         self.chat_times = bool(row["chat_times"])
+        self.chat_spaced = bool(row["chat_spaced"])
         self.previous_login = self.server.db.record_login(self.user_id)
         self.load_permissions()
         self.log("signed on as %s (%s, build %s)%s" % (self.user, self.role, self.build,

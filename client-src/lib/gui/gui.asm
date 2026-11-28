@@ -931,6 +931,14 @@ _c:     cpy gt_n
 _fg:    sta gt_fg
         iny
         bra _c
++       cmp #5                          ; 5: bold starts, 6: it ends (no room taken)
+        beq _bold
+        cmp #6
+        bne +
+_bold:  and #1                          ; (5: 1, on; 6: 0, off)
+        sta l_gt_bold
+        iny
+        bra _c
 +       ldx gt_pw
         beq +
         lda #'*'
@@ -941,8 +949,11 @@ _fg:    sta gt_fg
         bra _c
 _done:  lda l_gt_ink
         sta gt_fg
+        lda #0                          ; (bold ends with the text, as links do)
+        sta l_gt_bold
         rts
 l_gt_ink:       .byte 0
+l_gt_bold:      .byte 0                 ; 1: letters drawn bold (l_gd_char)
 
 ; character A at (gt_x, gt_y); gt_x moves on 8
 l_gd_char:
@@ -1032,7 +1043,12 @@ _r:     clc
         jsr d6_addr
         ldy l_gc_row
         lda (tmp6),y
+        ldx l_gt_bold                   ; bold: each pixel doubled to its right (the
+        beq +                           ; cell's last column falls off)
         sta l_gc_bits
+        lsr
+        ora l_gc_bits
++       sta l_gc_bits
         ldz #0
         ldx #8
 _px:    asl l_gc_bits
@@ -8971,6 +8987,11 @@ gs:             #L_CLASSIC              ; the skin's colours and shapes (GS_*), 
         .include "skins.asm"
         .endif
 
+; the corner brackets' shapes (below: here, not between the 64-byte blocks, where the next
+; .align would pad 56 bytes after them)
+l_dg_shape_lo:  .byte <l_dg_tl, <l_dg_tr, <l_dg_bl, <l_dg_br
+l_dg_shape_hi:  .byte >l_dg_tl, >l_dg_tr, >l_dg_bl, >l_dg_br
+
 ; the pointer: a Windows-style arrow, black outline (sprite GUI_PTR_SPR) over a white
 ; fill (the next sprite). Sprite pixels are 2 x 1 of the 640x200 screen.
         .align 64
@@ -9014,8 +9035,6 @@ l_gui_glass_f:
         .byte $7c, 0, 0
         .byte 0, 0, 0
         .fill 64 - 9 * 3
-l_dg_shape_lo:  .byte <l_dg_tl, <l_dg_tr, <l_dg_bl, <l_dg_br
-l_dg_shape_hi:  .byte >l_dg_tl, >l_dg_tr, >l_dg_bl, >l_dg_br
 ; the corner brackets: arms 16 sprite pixels across (32 screen pixels) and 12 rows down
         .align 64
 l_dg_tl:

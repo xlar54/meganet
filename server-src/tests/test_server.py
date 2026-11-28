@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from meganet import db
-from meganet.protocol import S
+from meganet.protocol import S, bold
 from meganet.server import Server
 from meganet.screens import WIN_WELCOME, WIN_LOBBY
 from meganet.games.lobby import WIN_GAMES
@@ -137,8 +137,8 @@ class ChatTest(ServerTest):
         a.value(WIN_LOBBY, entry, "hello bob")
         a.click_text(WIN_LOBBY, "Send")
         for c in (a, b):
-            await c.wait_for(lambda c=c: "alice: hello bob" in c.all_lines(WIN_LOBBY, view),
-                             "the chat line")
+            await c.wait_for(lambda c=c: bold("alice") + ": hello bob" in
+                             c.all_lines(WIN_LOBBY, view), "the chat line (the name bold)")
         self.assertEqual(a.windows[WIN_LOBBY].text(entry), "", "entry cleared for the sender")
 
         b.close_box(WIN_LOBBY)

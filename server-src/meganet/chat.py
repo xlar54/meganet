@@ -39,7 +39,7 @@ from . import presence
 from .bank import CHAT_MIN
 from . import permissions as perms
 from .protocol import (WFlag, GFlag, clean_text, CLIENT_MAX_H, STATUS_DOT, AWAY_DOT,
-                       DOTS_BUILD)
+                       DOTS_BUILD, BOLD_BUILD, bold, unbold)
 from .ui import (add_buttons, closer, confirm, Window, Button, Label, TextBox, ListBox,
                  TextView, CheckBox, DropDown, Group, AreaWindow)
 
@@ -318,8 +318,12 @@ class RoomWindow:
         self.topic = win.add(Label(8, 2, lx - 16, 10, self.topic_text()))
         win.add(Label(lx, 2, self.LIST_W, 10, self.legend()))         # (16: the list's width)
         self.view = win.add(TextView(8, 14, lx - 16, view_h, lines))
-        self.list = win.add(ListBox(lx, 14, self.LIST_W, view_h, self.people_rows(),
+        # who's here, then Rooms... under it (the right column; the boxes below, by the line
+        # you type in)
+        self.list = win.add(ListBox(lx, 14, self.LIST_W, view_h - 18, self.people_rows(),
                                     on_select=self._pick))
+        win.add(Button(self.W - 8 - 88, 14 + view_h - 16, 88, 16, "Rooms...",
+                       on_click=self._rooms))
         self.on_person = []              # moderators' buttons for the person picked
         self.unban_button = None
         y = 14 + view_h + 2
@@ -340,8 +344,9 @@ class RoomWindow:
         view_w = lx - 16
         self.entry = win.add(TextBox(8, y + 2, view_w - 62, 12, flags=GFlag.LONG))
         win.add(Button(8 + view_w - 56, y, 56, 16, "Send", GFlag.DEFAULT, on_click=self._send))
-        win.add(Button(self.W - 8 - 88, y, 88, 16, "Rooms...", on_click=self._rooms))
         self.status = win.add(Label(8, y + 18, self.W - 8 - 136, 10, "You are in %s." % room.name))
+        win.add(CheckBox(self.W - 8 - 120, y + 2, 120, 12, "Blank lines",
+                         checked=self.session.chat_spaced, on_select=self._spaced))
         win.add(CheckBox(self.W - 8 - 120, y + 17, 120, 12, "Times (UTC)",
                          checked=self.session.chat_times, on_select=self._times))
         self.win = win
@@ -351,7 +356,10 @@ class RoomWindow:
         return self
 
     def render(self, when, line):
-        """12/27 14:00 - xlar54: Hello all! (UTC) with the Times box ticked."""
+        """12/27 14:00 - xlar54: Hello all! (UTC) with the Times box ticked. The names are
+        bold (protocol.bold) for clients that draw it."""
+        if (self.session.build or 0) < BOLD_BUILD:
+            line = unbold(line)
         if self.session.chat_times:
             return time.strftime("%m/%d %H:%M - ", time.gmtime(when)) + line
         return line
@@ -366,11 +374,21 @@ class RoomWindow:
         self.view.set_lines(self.conversation())
         return None
 
+    def _spaced(self, box, index, double):
+        """Blank lines ticked or not: kept for them, and the conversation drawn again."""
+        s = self.session
+        if bool(index) == s.chat_spaced:
+            return None
+        s.chat_spaced = bool(index)
+        self.chat.db.set_chat_spaced(s.user_id, s.chat_spaced)
+        self.view.set_lines(self.conversation())
+        return None
+
     def conversation(self):
-        """The lines its view shows: each entry, a blank line between them."""
+        """The lines its view shows: each entry, a blank line between them (Blank lines)."""
         out = []
         for when, line in self.entries:
-            if out:
+            if out and self.session.chat_spaced:
                 out.append("")
             out.append(self.render(when, line))
         return out
@@ -378,7 +396,10 @@ class RoomWindow:
     def add_line(self, when, line):
         self.entries.append((when, line))
         del self.entries[:-TextView.KEEP_LINES // 2]
-        self.view.append_spaced(self.render(when, line))
+        if self.session.chat_spaced:
+            self.view.append_spaced(self.render(when, line))
+        else:
+            self.view.append(self.render(when, line))
 
     def topic_text(self):
         return ("Topic: %s" % self.room.topic) if self.room.topic else (
@@ -454,9 +475,9 @@ class RoomWindow:
         if self.session.status == presence.AWAY:          # talking: they're back
             self.chat.server.screens.presence.set(self.session, presence.AVAILABLE)
         if text.lower().startswith("/me ") and text[4:].strip():   # an action: * deft waves
-            line = "* %s %s" % (self.session.user, text[4:].strip())
+            line = "* %s %s" % (bold(self.session.user), text[4:].strip())
         else:
-            line = "%s: %s" % (self.session.user, text)
+            line = "%s: %s" % (bold(self.session.user), text)
         self.chat.say(self.room, line, keep=True)
         self.chat.mention(self.room, self.session, text)
         s = self.session

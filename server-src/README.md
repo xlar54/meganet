@@ -771,8 +771,14 @@ Lobby). You are in one room at a time: joining another leaves the one you were i
     under "Here (* muted)": "*" marks the muted);
   - moderators get their buttons in a row under the conversation (their window is 171
     high, the conversation 9 px shorter);
-  - a line to type (it has the keyboard when the room opens) with Send, plus Rooms... and
-    the close box leaves. RETURN sends.
+  - a line to type (it has the keyboard when the room opens) with Send; the close box
+    leaves. RETURN sends. Rooms... is under the list of who's here.
+  - each speaker's name is bold (`protocol.BOLD_ON` / `BOLD_OFF`, character 5 and 6 around
+    it: clients from build 8 thicken the letters; older ones get it without the marks);
+  - two boxes by the typing line, kept for each user: **Blank lines** (`users.chat_spaced`,
+    on at first: a blank line between messages) and under it **Times (UTC)**
+    (`users.chat_times`: `12/27 14:00 - ` before each message). Changing either draws the
+    conversation again.
 - **Chat Rooms** (window 26, 400x160) lists the rooms and how many people are in each.
   - Go joins the room picked in the list.
   - Under a line and a bold **Create A Room** heading: Room name, Private and **Create

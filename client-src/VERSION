@@ -8,6 +8,6 @@
 #   oldest  the oldest client that may still sign on to a server that has this disk; older
 #           ones must update first (raise it when the protocol changes in a way they can't
 #           follow)
-build=7
-name=2.5
+build=8
+name=2.6
 oldest=1

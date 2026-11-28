@@ -404,7 +404,23 @@ DOTS_BUILD = 7
 # client draws it blue and takes no room for them (lib/gui gui_text). Clients from LINKS_BUILD
 LINK_ON, LINK_OFF = "\x03", "\x04"
 LINKS_BUILD = 7
-MARKS = DOTS + LINK_ON + LINK_OFF        # what clean_text(marks=True) keeps
+# Bold text (chat's names): BOLD_ON before it, BOLD_OFF after; the client thickens each
+# letter by a pixel, takes no room for them, and ends bold with the text anyway (lib/gui
+# gui_text). Clients from BOLD_BUILD; older ones would show them as spaces (unbold()).
+BOLD_ON, BOLD_OFF = "\x05", "\x06"
+BOLD_BUILD = 8
+MARKS = DOTS + LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF   # what clean_text(marks=True) keeps
+
+
+def bold(s):
+    return BOLD_ON + s + BOLD_OFF
+
+
+def unbold(s):
+    """`s` without its bold marks (for clients before BOLD_BUILD)."""
+    return s.replace(BOLD_ON, "").replace(BOLD_OFF, "")
+
+
 DESK_CLOCK_BUILD = 7     # S.DESK_CLOCK
 BADGE_MAX = 3            # S.DESK_BADGE: characters
 BADGE_DOT = "*"

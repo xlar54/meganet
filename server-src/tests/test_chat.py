@@ -7,7 +7,8 @@ import time
 from meganet import karma
 from meganet.admin import WIN_USERS, WIN_KARMA
 from meganet.chat import WIN_ROOM, WIN_ROOMS, WIN_UNBAN
-from meganet.protocol import GFlag, Kind, STATUS_DOT, AWAY_DOT, DOTS_BUILD
+from meganet.protocol import (GFlag, Kind, STATUS_DOT, AWAY_DOT, DOTS_BUILD, BOLD_BUILD, bold,
+                              unbold)
 from tests.test_pages import PagesBase
 from tests.test_roles import gadget_of, has_text, status_of
 
@@ -16,9 +17,11 @@ class ChatBase(PagesBase):
     def room(self, c):
         return c.windows.get(WIN_ROOM)
 
-    def lines(self, c):
+    def lines(self, c, marks=False):
+        """The conversation as it reads (marks: with the bold marks, as sent)."""
         w = self.room(c)
-        return w.gadgets[gadget_of(w, Kind.TEXTVIEW)]["lines"] if w and w.done else []
+        lines = w.gadgets[gadget_of(w, Kind.TEXTVIEW)]["lines"] if w and w.done else []
+        return lines if marks else [unbold(x) for x in lines]
 
     def people(self, c):
         """The room's list as text: the green dot (Available) left out, the yellow one
@@ -408,7 +411,7 @@ class TimesTest(ChatBase):
         await self.say(alice, "hello")
         await bob.wait_for(lambda: "alice: hello" in self.lines(bob), "plain")
         room = self.room(bob)
-        box = gadget_of(room, Kind.CHECKBOX)
+        box = gadget_of(room, Kind.CHECKBOX, -1)                  # (under Blank lines)
         bob.select(WIN_ROOM, box, 1)
         stamp = re.compile(r"^\d\d/\d\d \d\d:\d\d - alice: hello$")
         await bob.wait_for(lambda: any(stamp.match(x) for x in self.lines(bob)), "redrawn")
@@ -419,6 +422,52 @@ class TimesTest(ChatBase):
         self.assertIn("alice: again", self.lines(alice))          # (alice didn't tick it)
         bob.select(WIN_ROOM, box, 0)
         await bob.wait_for(lambda: "alice: again" in self.lines(bob), "off again")
+
+
+class SpacingAndBoldTest(ChatBase):
+    """Blank lines (on at first): a blank line between messages, or none. The speaker's name
+    bold, for clients that draw it."""
+
+    async def test_blank_lines_box(self):
+        alice, bob = self.alice, self.bob
+        await self.enter(alice)
+        await self.enter(bob)
+        await self.say(alice, "one")
+        await self.say(alice, "two")
+        await bob.wait_for(lambda: self.lines(bob)[-3:] == ["alice: one", "", "alice: two"],
+                           "spaced at first")
+        self.assertTrue(self.server.db.user("bob")["chat_spaced"])
+        room = self.room(bob)
+        box = gadget_of(room, Kind.CHECKBOX)                       # (above Times)
+        self.assertEqual(room.gadgets[box]["text"], "Blank lines")
+        bob.select(WIN_ROOM, box, 0)
+        await bob.wait_for(lambda: self.lines(bob)[-2:] == ["alice: one", "alice: two"],
+                           "redrawn without them")
+        self.assertNotIn("", self.lines(bob))
+        self.assertFalse(self.server.db.user("bob")["chat_spaced"])
+        await self.say(alice, "three")
+        await bob.wait_for(lambda: self.lines(bob)[-2:] == ["alice: two", "alice: three"],
+                           "new lines too")
+        self.assertEqual(self.lines(alice)[-3:], ["alice: two", "", "alice: three"])  # (hers on)
+        bob.select(WIN_ROOM, box, 1)
+        await bob.wait_for(lambda: self.lines(bob)[-3:] == ["alice: two", "", "alice: three"],
+                           "on again")
+
+    async def test_names_bold(self):
+        alice, bob = self.alice, self.bob
+        old = await self.signed_on("carol", build=BOLD_BUILD - 1)
+        for c in (alice, bob, old):
+            await self.enter(c)
+        await self.say(alice, "hello")
+        await self.say(bob, "/me waves")
+        want = [bold("alice") + ": hello", "* " + bold("bob") + " waves"]
+        await bob.wait_for(lambda: all(x in self.lines(bob, marks=True) for x in want), "bold")
+        await old.wait_for(lambda: "* bob waves" in self.lines(old, marks=True), "old")
+        self.assertIn("alice: hello", self.lines(old, marks=True))  # (no marks for older ones)
+        self.assertIn("* carol has entered the room", self.lines(bob, marks=True))  # (not bold)
+        await self.say(bob, "hi \x05there\x06")                      # (typed: never marks)
+        await alice.wait_for(lambda: bold("bob") + ": hi ?there?" in self.lines(alice, marks=True),
+                             "typed marks")
 
 
 class ActionTest(ChatBase):
