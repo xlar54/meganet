@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from ..protocol import LINK_ON, LINK_OFF
+from ..protocol import LINK_ON, LINK_OFF, BOLD_ON, BOLD_OFF
 
 TIMEOUT = 15                     # seconds for the whole request
 MAX_BYTES = 1_000_000            # read at most this much of a page
@@ -671,6 +671,38 @@ def wrap_links(paragraphs, width):
                     on = False
             out.append(line)
     return out
+
+
+LINK_NUMBER = re.compile(r"\[(\d+)\]")
+NO_ROOM = LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF        # marks the client draws in no room
+
+
+def link_at(lines, row, col):
+    """The number of the link (1, 2...) on screen line `row` of `lines` at character cell
+    `col`, as the client counts them (marks take no room), or None if that isn't a link's
+    text. The number is the "[n]" written after the link's end (html_to_page), so it's
+    found by reading on to the end of the link, over the next lines if it goes on."""
+    if not 0 <= row < len(lines) or col < 0:
+        return None
+    line, on, cell, hit = lines[row], False, 0, None
+    for i, ch in enumerate(line):
+        if ch in NO_ROOM:
+            on = {LINK_ON: True, LINK_OFF: False}.get(ch, on)
+            continue
+        if cell == col:
+            hit = i if on else None
+            break
+        cell += 1
+    if hit is None:
+        return None
+    for r in range(row, min(len(lines), row + 20)):
+        s = line[hit:] if r == row else lines[r]
+        k = s.find(LINK_OFF)
+        if k >= 0:
+            after = s[k + 1:] or (lines[r + 1] if r + 1 < len(lines) else "")
+            m = LINK_NUMBER.match(after)
+            return int(m.group(1)) if m else None
+    return None
 
 
 def plain(line):

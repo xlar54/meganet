@@ -31,7 +31,8 @@ Status: early.
   back your card up before trying it.**
 - **Internet:** Areas > Internet lists services from outside MegaNet. The first is a text
   **Web Browser**: the server fetches the page and turns it into text with numbered links
-  (no JavaScript, no pictures); words in the address box search the web. Forms work too: a
+  (no JavaScript, no pictures); words in the address box search the web. Links are blue in
+  the text, and from 2.6 you can click them there as well as in the list. Forms work too: a
   page's forms are listed after its links ("Form 1: Search", marked [Form 1] in the text),
   and a click opens **Fill In**, a window of real text boxes, password boxes, text areas,
   drop-downs and check boxes with the form's own buttons; it's sent as a browser would (GET

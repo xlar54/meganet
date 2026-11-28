@@ -236,6 +236,14 @@ sits in attic: `OVL_ATTIC + n * $10000 + (label - OVL_BASE) * 1` (MegaNet's `mai
 both in the Art overlay). The code reads them by DMA straight from attic: no overlay switch.
 With the settings at 0 (the default) gui.asm includes both files itself.
 
+Two pieces of code can live in an overlay the same way, reached with `#FAR` (the overlay
+is swapped in for the call; its variables survive):
+
+| Setting | File | What |
+|---|---|---|
+| `GUI_GRID_FAR = 1`, `GUI_GRID_OVL` | `grid_draw.asm` | drawing the grid gadget |
+| `GUI_VIEW_CLICK = 1` (`GUI_VIEW_FAR = 1`, `GUI_VIEW_OVL`) | `view_click.asm` | clickable links in text views: a click on a line with a link mark (character 3) sends `GE_SELECT` with value line * 64 + character cell; the program (MegaNet: the server) works out the link |
+
 ## Not yet
 
 These are listed in the project's `TODO.md`:

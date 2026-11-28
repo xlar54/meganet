@@ -108,6 +108,10 @@ GUI_SKIN_ATTIC  = 0                     ; attic address GUI_SKIN_ATTIC; 0: here
 GUI_BACK        = 0                 ; a 128,000-byte off-screen buffer (bank aligned,
                                         ; attic is fine): gui_redraw draws there, then copies
                                         ; it to the screen in one go (no flicker). 0: none
+GUI_VIEW_CLICK  = 0                     ; 1: a click on a line of a text view with a link
+                                        ; in it sends GE_SELECT (lib/gui/view_click.asm)
+GUI_VIEW_FAR    = 0                     ; 1: view_click.asm is in overlay GUI_VIEW_OVL (the
+GUI_VIEW_OVL    = 0                     ; project includes it there), reached with #FAR
         .endweak
 GUI_ICON_W      = 32                    ; a desktop icon's picture (pixels are twice as tall
 GUI_ICON_H      = 16                    ; as wide: it looks square), a label under it
@@ -5937,7 +5941,7 @@ _y:     clc
         rts
 
 ; a click in list or text view X (gr = its rectangle): the scroll bar scrolls it; a list
-; row is selected
+; row is selected; a text view's link line says so (GUI_VIEW_CLICK)
 l_gu_rows:
         ldy gg_big,x
         cpy #$ff
@@ -5988,9 +5992,22 @@ _rows:  ldx l_gu_t2
         bne +
         jmp l_ed_click
 +       cmp #GK_LIST
+        .if GUI_VIEW_CLICK
+        bne _view
+        .else
         bne _none
+        .endif
         jsr l_gg_rect
         jmp l_gu_list
+        .if GUI_VIEW_CLICK
+_view:
+        .if GUI_VIEW_FAR
+        #FAR GUI_VIEW_OVL, l_vc_click   ; (a text view: the rest of the list's kinds)
+        rts
+        .else
+        jmp l_vc_click
+        .endif
+        .endif
 _up:    lda #1
         bra _dec
 _pgup:  lda l_gb_vl
@@ -8985,6 +9002,9 @@ gs:             #L_CLASSIC              ; the skin's colours and shapes (GS_*), 
                 .cerror * - gs != GS_N, "gs isn't GS_N bytes"
         .if !GUI_SKIN_FAR
         .include "skins.asm"
+        .endif
+        .if GUI_VIEW_CLICK && !GUI_VIEW_FAR
+        .include "view_click.asm"
         .endif
 
 ; the corner brackets' shapes (below: here, not between the 64-byte blocks, where the next

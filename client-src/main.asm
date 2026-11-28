@@ -63,6 +63,9 @@ GUI_NT_ATTIC    = OVL_ATTIC + OVL_ART * $10000 + (gui_nt_icons - OVL_BASE) * 1  
                                         ; overlay's image in attic (lib/gui/nticons.asm)
 GUI_GRID_FAR    = 1                     ; the grid gadget (lib/gui/grid_draw.asm) in the
 GUI_GRID_OVL    = OVL_ART               ; Art overlay, reached with #FAR
+GUI_VIEW_CLICK  = 1                     ; links in text views you can click (the Web
+GUI_VIEW_FAR    = 1                     ; Browser): lib/gui/view_click.asm, in the Art
+GUI_VIEW_OVL    = OVL_ART               ; overlay too
 GUI_CLIP        = $1d80                 ; the clipboard: free RAM between kstream's
                                         ; kst_name ($1D00-$1D3F) and $1E00 (loader, net)
 GUI_SKIN_FAR    = 1                     ; and the skins' tables (lib/gui/skins.asm)
@@ -359,6 +362,7 @@ ovl0_end:
         .include "lib/gui/skins.asm"    ; (data only: gui_set_skin copies from attic)
         .include "sprites_set.asm"      ; (S.SPRITE: setting a server sprite up)
         .include "lib/gui/grid_draw.asm" ; (the grid gadget: lib/gui reaches it with #FAR)
+        .include "lib/gui/view_click.asm" ; (a click on a text view's link: #FAR too)
 ovl1_end:
         .cerror * > OVL_END, format("overlay 1 is too big: to $%04x", *)
         .endlogical

@@ -128,6 +128,18 @@ class BrowserTest(ServerTest):
         await a.wait_for(lambda: w.gadgets[gid_of(w, Kind.TEXTBOX)]["text"]
                          == "https://site.example/a/b.html", "back")
         self.assertEqual(len(self.fetched), 2)
+        # a click on a link in the page's text (2.6): its line * 64 + its character cell
+        view = gid_of(w, Kind.TEXTVIEW)
+        row = next(i for i, x in enumerate(self.text(w)) if "other" in x and "\x03" in x)
+        cell = webtext.plain(self.text(w)[row]).index("other")
+        a.select(WIN_WEB, view, row * 64 + cell + 1)
+        await a.wait_for(lambda: len(self.fetched) == 3, "the link in the text")
+        self.assertEqual(self.fetched[2], "https://other.example/x")
+        a.select(WIN_WEB, view, 0)                          # not on a link: nothing happens
+        a.click_text(w.id, "Back")
+        await a.wait_for(lambda: w.gadgets[gid_of(w, Kind.TEXTBOX)]["text"]
+                         == "https://site.example/a/b.html", "back again")
+        del self.fetched[2]
         # words: a search
         await self.go(a, w, "mega65 games")
         await a.wait_for(lambda: len(self.fetched) == 3, "the search")
@@ -167,3 +179,21 @@ class LinkMarksTest(unittest.TestCase):
         self.assertTrue(lines[1].startswith(on), lines)               # (still blue)
         self.assertEqual(webtext.plain(" ".join(lines)).split(),
                          "see a long link text that wraps[1] end".split())
+
+    def test_link_at(self):
+        """A click's line and character cell -> the link's number (the marks take no room)."""
+        on, off = "\x03", "\x04"
+        lines = webtext.wrap_links(["see " + on + "a long link text that wraps" + off +
+                                    "[1] end, " + on + "two" + off + "[2]"], 16)
+        # line 0: "see \x03a long..." -> cells: s e e _ a ...: cell 4 is the link's "a"
+        self.assertTrue(webtext.plain(lines[0]).startswith("see a long"), lines)
+        self.assertIsNone(webtext.link_at(lines, 0, 0))            # "s": not a link
+        self.assertIsNone(webtext.link_at(lines, 0, 3))            # the space before it
+        self.assertEqual(webtext.link_at(lines, 0, 4), 1)
+        self.assertEqual(webtext.link_at(lines, 1, 0), 1)          # its next line: still 1
+        last = len(lines) - 1
+        cell = webtext.plain(lines[last]).index("two")
+        self.assertEqual(webtext.link_at(lines, last, cell + 2), 2)
+        self.assertIsNone(webtext.link_at(lines, last, cell + 3))  # its "[2]": not the link
+        self.assertIsNone(webtext.link_at(lines, 99, 0))            # (no such line)
+        self.assertIsNone(webtext.link_at([on + "x" + off], 0, 0))  # (no number: nothing)

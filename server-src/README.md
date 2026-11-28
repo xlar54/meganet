@@ -901,6 +901,11 @@ key with `permissions.register(..., like="internet.use")`.
 - The page: its title, the text on the left (wrapped to the view, 120 lines a page: Prev
   Page / Next Page), the links on the right: link n is [n] in the text; a click opens it.
   The text view opens at the top (`TextView.set_lines(top=True)`: SET_VALUE scrolls it).
+- A link's text is blue in the page (LINK_ON / LINK_OFF around it; a link that wraps starts
+  each line with LINK_ON again). From 2.6 a click on it opens it too: the client sends
+  C.SELECT on the text view with line * 64 + character cell (`client-src/lib/gui/
+  view_click.asm`, only for a line with a link mark in it), and `webtext.link_at` reads on
+  from there to the link's end and the "[n]" after it.
 - What it does with HTML (`webtext.py`): scripts, styles, `<nav>`, and elements that are
   `hidden`, `aria-hidden` or `role="navigation"` are left out; with a `<main>`, only it is
   shown. Headings h1/h2 in capitals, lists with `*` / `1.`, `<pre>` kept, pictures as their
