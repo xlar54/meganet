@@ -4713,8 +4713,9 @@ l_cm_try:
         sta l_cm_x
         lda ev_x+1
         sta l_cm_x+1
-        lda l_cm_x+1
-        beq +
+        lda l_cm_x+1                    ; (past 640 - L_CM_W: there, both bytes compared)
+        cmp #>(640 - L_CM_W)
+        bcc +
         lda l_cm_x
         cmp #<(640 - L_CM_W)
         bcc +
