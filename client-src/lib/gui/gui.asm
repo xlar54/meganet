@@ -4668,25 +4668,10 @@ l_tb_selshow:
         lda l_gtb_hi,x
         adc #0
         sta txt_ptr+1
-        sec                             ; x = x0 + 1 + (start - scr) * 8
+        sec                             ; x: (start - scr)'s column
         lda l_gu_t
         sbc gg_scr,x
-        sta l_gu_t
-        lda #0
-        sta l_gu_t+1
-        asl l_gu_t
-        rol l_gu_t+1
-        asl l_gu_t
-        rol l_gu_t+1
-        asl l_gu_t
-        rol l_gu_t+1
-        sec
-        lda gr_x0
-        adc l_gu_t
-        sta gt_x
-        lda gr_x0+1
-        adc l_gu_t+1
-        sta gt_x+1
+        jsr l_gt_col
         lda gs+GS_SELFG
         sta gt_fg
         lda #GC_TITLE
@@ -5124,7 +5109,17 @@ l_es_show:
         lda #>l_gb_line
         adc #0
         sta txt_ptr+1
-        lda l_es_s                      ; x = x0 + 1 + from * 8
+        lda l_es_s                      ; x: from's column
+        jsr l_gt_col
+        lda gs+GS_SELFG
+        sta gt_fg
+        lda #GC_TITLE
+        sta gt_bg
+        jsr gui_text
+_out:   rts
+
+; gt_x = gr_x0 + 1 + A * 8: column A's left edge
+l_gt_col:
         sta l_gu_t
         lda #0
         sta l_gu_t+1
@@ -5141,12 +5136,7 @@ l_es_show:
         lda gr_x0+1
         adc l_gu_t+1
         sta gt_x+1
-        lda gs+GS_SELFG
-        sta gt_fg
-        lda #GC_TITLE
-        sta gt_bg
-        jsr gui_text
-_out:   rts
+        rts
 
 ; text area X (Y = its block, the cursor on a line): select the word around the cursor
 l_es_word:
@@ -8069,18 +8059,74 @@ _wsp:   lda gb_row,y                    ; a space at the end: just a new line
         lda #0
         sta gb_col,y
         jmp _done
-_cut:   lda gb_row,y                    ; full: carry on on a new line below
+_cut:   lda gb_n,y                      ; full, typing inside it: the key goes in, and what
+        cmp #GUI_EDIT_LINES             ; no longer fits (its last word) onto a new line
+        bcc +                           ; below; the cursor stays with its text
+        jmp _done                       ; (no line for it: the key is dropped)
++       ldx l_ed_len                    ; the key in: the line one longer than it holds
+-       lda l_gb_line,x
+        sta l_gb_line+1,x
+        txa
+        cmp gb_col,y
+        beq +
+        dex
+        bra -
++       lda l_ed_kv
+        sta l_gb_line,x
+        inc l_ed_len
+        lda gb_col,y
+        inc a
+        sta gb_col,y
+        ldx l_gb_w                      ; the last space within the width: the line ends
+-       lda l_gb_line,x                 ; there, the next word goes down
+        cmp #' '
+        beq _sp
+        dex
+        bne -
+        ldx l_gb_w                      ; none: cut at the width
+        stx l_ed_p
+        bra _ovf
+_sp:    stx l_ed_p
+        inx
+_ovf:   stx l_ed_i                      ; the part going down: from l_ed_i
+        ldy #0
+-       lda l_gb_line,x
+        sta l_ed_tail,y
+        beq +
+        inx
+        iny
+        bra -
++       ldx l_ed_p                      ; this line ends at l_ed_p
+        stx l_ed_len
+        lda #0
+        sta l_gb_line,x
+        ldy l_gb_t
+        lda gb_row,y
+        jsr l_ed_save
+        lda gb_row,y
         inc a
         jsr l_ed_insline
-        bcc +
-        jmp _done
-+       lda gb_row,y
+        ldx #0
+-       lda l_ed_tail,x
+        sta l_gb_line,x
+        beq +
+        inx
+        bra -
++       stx l_ed_len
+        lda gb_row,y
         inc a
-        sta gb_row,y
-        lda #0
+        jsr l_ed_save
+        lda gb_col,y                    ; the cursor in what went down: there too
+        cmp l_ed_p
+        beq +
+        bcc +
+        sec
+        sbc l_ed_i
         sta gb_col,y
         lda gb_row,y
-        jsr l_ed_load
+        inc a
+        sta gb_row,y
++       jmp _done
 _room:  ldx l_ed_len                    ; make room at the cursor
 -       lda l_gb_line,x
         sta l_gb_line+1,x
