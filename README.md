@@ -141,7 +141,9 @@ network, run the server on a PC (or use a hosted one), and on the Connect window
 the MEGA65 gets its address. Nothing starts until you pick:
 - **DHCP** asks the network for an address, and the window shows the address, mask, gateway
   and DNS server it got.
-- **Static IP** lets you type them in. The DNS server may stay empty.
+- **Static IP** lets you type them in. The DNS server may stay empty. When you connect, the
+  addresses are saved in a `MEGANET-IP` file on drive 8, and the next time you pick Static IP
+  they're filled in for you.
 
 Check the server's address, click Connect, then Sign On. The address starts filled in with the first
 line of `private/server_address.txt` (or `MEGANET_SERVER`), when there is one: the build writes

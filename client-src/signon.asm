@@ -10,7 +10,9 @@
 ;   Static IP  the four boxes typed in (the DNS server may stay empty). Connect checks them,
 ;              then login_step restarts mega-ip with them (ui_static_start, about 4 s) and
 ;              connects
-; Connect is greyed until one is picked.
+; Connect is greyed until one is picked. Static IP's addresses are kept on drive 8
+; ("MEGANET-IP", ui_save_ip) when Connect accepts them, and fill the boxes again the first
+; time Static IP is picked (ui_load_ip).
 ;
 ;   ui_connect        build the Connect window (login.asm open_connect shows it)
 ;   ui_signon         build and show the Sign On window
@@ -148,6 +150,7 @@ _static:
         lda #2
         sta login_mode
         jsr ui_mode
+        jsr ui_load_ip                  ; (the addresses saved last time, the first time)
         lda #CW
         ldx #CG_IP
         jsr gui_focus
@@ -235,7 +238,8 @@ _next:  lda ui_k
         bne _box
         lda ui_txt + 48                 ; (DNS given?)
         sta ui_dns
-        lda #NS_OFF                     ; login_step: LS_CONNECTING with the network off and
+        jsr ui_save_ip                  ; (for next time, if they changed)
+        lda #NS_OFF                    ; login_step: LS_CONNECTING with the network off and
         sta net_state                   ; Static IP: ui_static_start, after a redraw
         lda #2
         sta l_wait
@@ -320,6 +324,15 @@ ui_show_dhcp:
         dex
         bpl -
         .endif
+        jsr ui_boxes
+        lda #1
+        sta l_ipshown
+        lda #<s_cw_ready
+        ldx #>s_cw_ready
+        jmp login_status
+
+; ui_txt in the four boxes
+ui_boxes:
         lda #CG_IP
         sta ui_k
         lda #<ui_txt
@@ -341,11 +354,130 @@ ui_show_dhcp:
         lda ui_k
         cmp #CG_DNS + 1
         bne -
+        rts
+
+;---------------------------------------------------------------------------------------
+; the Static IP addresses on disk: "MEGANET-IP" on drive 8, a SEQ file of the four boxes'
+; texts as typed (ui_txt: 64 bytes, 16 each, zero-terminated). Saved when Connect accepts
+; them, if they're not what's on disk already; read the first time Static IP is picked.
+; Neither says anything if there's no drive or no file: the boxes are just left as they are.
+;---------------------------------------------------------------------------------------
+UI_IP_LEN       = 64
+
+ui_load_ip:
+        lda ui_ip_tried                 ; (once: later, the boxes keep what was typed)
+        bne _out
+        inc ui_ip_tried
+        jsr ui_ip_begin
+        bcs _end
+        lda #<s_ip_sr
+        jsr ui_ip_open
+        bcs _close
+        jsr kst_read
+        lda kst_count
+        cmp #UI_IP_LEN
+        bne _close
+        ldx #UI_IP_LEN - 1              ; -> the boxes' texts, each ended for sure (before
+_copy:  lda KS_BUF,x                    ; kst_status, which reads into KS_BUF)
+        sta ui_txt,x
+        txa
+        and #15
+        cmp #15
+        bne _next
+        lda #0
+        sta ui_txt,x
+_next:  dex
+        bpl _copy
+        inc ui_ip_got
+_close: jsr kst_close
+        jsr kst_status                  ; (a missing file: the drive's light off again)
+_end:   jsr disk_end
+        lda ui_ip_got
+        beq _out
+        jsr ui_ip_sum                   ; (what's on disk now)
+        sta ui_ip_ck
+        stx ui_ip_ck+1
+        jmp ui_boxes
+_out:   rts
+
+ui_save_ip:
+        jsr ui_ip_sum                   ; the same as on disk: nothing to do
+        cmp ui_ip_ck
+        bne _save
+        cpx ui_ip_ck+1
+        beq _out
+_save:  sta ui_ip_ck
+        stx ui_ip_ck+1
+        jsr ui_ip_begin
+        bcs _end
+        lda #<s_ip_file
+        ldx #>s_ip_file
+        jsr kst_remove
+        lda #<s_ip_sw
+        jsr ui_ip_open
+        bcs _close
+        ldx #UI_IP_LEN - 1
+_copy:  lda ui_txt,x
+        sta KS_BUF,x
+        dex
+        bpl _copy
+        lda #UI_IP_LEN
+        sta kst_count
+        jsr kst_write
+_close: jsr kst_close
+        jsr kst_status
+_end:   jmp disk_end
+_out:   rts
+
+; A, X = a Fletcher-16 sum of ui_txt (a = sum of the bytes + 1, x = sum of the a's)
+ui_ip_sum:
         lda #1
-        sta l_ipshown
-        lda #<s_cw_ready
-        ldx #>s_cw_ready
-        jmp login_status
+        sta ui_t
+        lda #0
+        sta ui_h
+        ldx #UI_IP_LEN - 1
+_add:   lda ui_txt,x
+        clc
+        adc ui_t
+        sta ui_t
+        clc
+        adc ui_h
+        sta ui_h
+        dex
+        bpl _add
+        lda ui_t
+        ldx ui_h
+        rts
+
+; the ROMs back for the KERNAL (disk_begin), and drive 8 there? carry set if not
+ui_ip_begin:
+        lda #8
+        sta kst_dev
+        jsr disk_begin
+        jmp kst_present
+
+; open "MEGANET-IP" + A (the low byte of ",S,R" or ",S,W": both in one page)
+ui_ip_open:
+        pha
+        lda #<s_ip_file
+        ldx #>s_ip_file
+        ldy #0
+        jsr kst_name_raw
+        pla
+        ldx #>s_ip_sr
+        jsr kst_name_raw
+        lda #2
+        sta kst_sa
+        tya
+        jmp kst_open
+
+ui_ip_tried:    .byte 0
+ui_ip_got:      .byte 0
+ui_ip_ck:       .word 0                 ; ui_ip_sum of what's in the file (0: none known)
+s_ip_file:      .null "MEGANET-IP"
+s_ip_sr:        .null ",S,R"
+s_ip_sw:        .null ",S,W"
+        .cerror (>s_ip_sr) != (>s_ip_sw), "ui_ip_open takes one high byte for both"
 
 ; (login_step) mega-ip again, with the static addresses: carry set if it failed
 ui_static_start:
