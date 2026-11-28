@@ -316,6 +316,16 @@ def ascii_text(s):
     return "".join(out)
 
 
+CENTER = "\x0e"          # a paragraph's first character: centre its lines (wrap_links takes
+                         # it off: never sent)
+FORM_BUTTON = re.compile(r"\[ Form (\d+) \]")
+
+
+def form_button(n):
+    """Form n's button in the text: bold, in the links' blue, and clickable like one."""
+    return LINK_ON + BOLD_ON + "[ Form %d ]" % n + BOLD_OFF + LINK_OFF
+
+
 BLOCK = {"p", "div", "br", "li", "tr", "table", "section", "article", "header", "footer",
          "nav", "ul", "ol", "dl", "dt", "dd", "blockquote", "pre", "hr", "form", "figure",
          "figcaption", "main", "aside", "address", "h1", "h2", "h3", "h4", "h5", "h6",
@@ -346,6 +356,8 @@ class _Text(html.parser.HTMLParser):
         self.link = None             # [href, text parts] of the <a> being read
         self.lists = []              # "ul" / "ol" counters
         self.heading = None
+        self.blocks = []             # [tag, centred?] of the block elements open
+
         # forms: read wherever they are, hidden parts too (a site's search box is often in
         # a role="search" part the text leaves out)
         self.forms = []
@@ -501,6 +513,8 @@ class _Text(html.parser.HTMLParser):
             line = BOLD_ON + line + BOLD_OFF         # 2.6: upper_bold)
         if re.match(r"^\s*(\*|\d+\.)\s*$", line):    # a bullet with nothing left after it
             line = ""
+        if line and not self.pre and any(c for _, c in self.blocks):
+            line = CENTER + line                     # (wrap_links centres its lines)
         if line:
             self.paras.append(line)
         if blank and self.paras and self.paras[-1] != "":
@@ -533,8 +547,13 @@ class _Text(html.parser.HTMLParser):
         if tag in BLOCK:
             self.flush(blank=tag in ("p", "h1", "h2", "h3", "h4", "h5", "h6", "table",
                                      "blockquote", "pre", "ul", "ol", "hr"))
-        if tag == "form" and self.form is not None:      # (the list's "Form n" fills it in)
-            self.cur.append("[Form %d] " % len(self.forms))
+            if tag not in VOID:
+                style = re.sub(r"\s+", "", (a.get("style") or "").lower())
+                self.blocks.append([tag, tag == "center" or
+                                    (a.get("align") or "").lower() == "center" or
+                                    "text-align:center" in style])
+        if tag == "form" and self.form is not None:      # a button to fill it in (Fill In)
+            self.cur.append(form_button(len(self.forms)) + " ")
         if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
             self.heading = tag
         elif tag == "pre":
@@ -606,6 +625,10 @@ class _Text(html.parser.HTMLParser):
                                      "blockquote", "pre", "ul", "ol"))
             if tag.startswith("h") and len(tag) == 2:
                 self.heading = None
+            for i in range(len(self.blocks) - 1, -1, -1):    # it, and any left open in it
+                if self.blocks[i][0] == tag:
+                    del self.blocks[i:]
+                    break
         if tag == "pre":                             # (after its last line is flushed)
             self.pre = max(0, self.pre - 1)
 
@@ -658,13 +681,18 @@ def wrap_links(paragraphs, width):
     """wrap(), for text with links (LINK_ON ... LINK_OFF) and bold (BOLD_ON ... BOLD_OFF:
     headings) marked: one that goes on to the next line starts it again (the client starts
     each line plain), and the lines are two characters shorter to leave room for that (the
-    client counts the marks when it wraps, so it never wraps these again)."""
+    client counts the marks when it wraps, so it never wraps these again). A paragraph that
+    starts with CENTER has its lines centred (spaces in front)."""
     out = []
     for para in paragraphs:
         link = bold = False
-        for line in wrap([para], max(10, width - 2)):
+        centre = para.startswith(CENTER)
+        for line in wrap([para.lstrip(CENTER)], max(10, width - 2)):
             if line:
                 line = (LINK_ON if link else "") + (BOLD_ON if bold else "") + line
+                if centre:
+                    room = width - len(line)                 # (the marks count on the client)
+                    line = " " * max(0, min(room, (width - len(plain(line))) // 2)) + line
             for ch in line:
                 if ch in (LINK_ON, LINK_OFF):
                     link = ch == LINK_ON
@@ -688,9 +716,9 @@ NO_ROOM = LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF        # marks the client draw
 
 
 def link_at(lines, row, col):
-    """The number of the link (1, 2...) on screen line `row` of `lines` at character cell
-    `col`, as the client counts them (marks take no room), or None if that isn't a link's
-    text. The number is the "[n]" written after the link's end (html_to_page), so it's
+    """What's on screen line `row` of `lines` at character cell `col` (as the client counts
+    them: marks take no room): ("link", n) for link n (1, 2...), ("form", n) for form n's
+    button, or None. A link's number is the "[n]" written after its end (html_to_page),
     found by reading on to the end of the link, over the next lines if it goes on."""
     if not 0 <= row < len(lines) or col < 0:
         return None
@@ -705,20 +733,26 @@ def link_at(lines, row, col):
         cell += 1
     if hit is None:
         return None
+    text = line[line.rfind(LINK_ON, 0, hit) + 1:hit]         # (the link's text: its start)
     for r in range(row, min(len(lines), row + 20)):
         s = line[hit:] if r == row else lines[r]
         k = s.find(LINK_OFF)
-        if k >= 0:
-            after = s[k + 1:] or (lines[r + 1] if r + 1 < len(lines) else "")
-            m = LINK_NUMBER.match(after)
-            return int(m.group(1)) if m else None
+        if k < 0:
+            text += s
+            continue
+        m = FORM_BUTTON.fullmatch(plain(text + s[:k]))
+        if m:
+            return ("form", int(m.group(1)))
+        after = s[k + 1:] or (lines[r + 1] if r + 1 < len(lines) else "")
+        m = LINK_NUMBER.match(after)
+        return ("link", int(m.group(1))) if m else None
     return None
 
 
 def plain(line):
     """A line without the link and bold marks (for clients before LINKS_BUILD; the News
     Feeds' summaries)."""
-    return "".join(ch for ch in line if ch not in NO_ROOM)
+    return "".join(ch for ch in line if ch not in NO_ROOM and ch != CENTER)
 
 
 def wrap(paragraphs, width):

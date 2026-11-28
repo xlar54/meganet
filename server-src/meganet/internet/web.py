@@ -241,8 +241,13 @@ class WebBrowser(Integration):
         value = the screen line (from the top of this page part) * 64 + the character cell."""
         if tab.page is None:
             return None
-        n = webtext.link_at(tab.lines[tab.at:], value >> 6, value & 63)
-        return self.follow(tab, n - 1) if n else None
+        hit = webtext.link_at(tab.lines[tab.at:], value >> 6, value & 63)
+        if hit is None:
+            return None
+        kind, n = hit
+        if kind == "form":                           # a form's button: Fill In
+            return self.follow(tab, len(tab.page.links) + n - 1)
+        return self.follow(tab, n - 1)
 
     def follow(self, tab, index):
         if tab.page is None or index is None:

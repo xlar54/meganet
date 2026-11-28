@@ -226,6 +226,33 @@ class LinkMarksTest(unittest.TestCase):
         self.assertEqual(webtext.upper_bold("a " + b_on + "b" + b_off + " c"), "a B c")
         self.assertEqual(webtext.plain(b_on + "x\x03y\x04" + b_off), "xy")
 
+    def test_centred_text(self):
+        """<center>, align="center" and text-align: center: the lines padded to the middle
+        (the marks don't count); what's after them isn't."""
+        page = webtext.html_to_page(
+            "<center>Hi there</center><p>left</p><div align=center><p>in a div</p></div>"
+            "<p style='text-align: center'>styled <a href='/x'>go</a></p><p>after</p>",
+            "https://x.example/")
+        lines = [x for x in webtext.wrap_links(page.paragraphs, 20) if x]
+        self.assertEqual(lines[0], " " * 6 + "Hi there")              # (20 - 8) / 2
+        self.assertEqual(lines[1], "left")
+        self.assertEqual(lines[2], " " * 6 + "in a div")
+        self.assertEqual(webtext.plain(lines[3]).strip(), "styled go[1]")
+        self.assertTrue(lines[3].startswith("    "), lines[3])
+        self.assertEqual(lines[4], "after")
+        self.assertTrue(all(len(x) <= 20 for x in lines), lines)
+        self.assertNotIn(webtext.CENTER, "".join(lines))
+
+    def test_form_button(self):
+        """A form's place in the text: a bold, blue button, clickable like a link."""
+        page = webtext.html_to_page(
+            '<p>Search: <form action="/s"><input name="q"></form></p>', "https://x.example/")
+        lines = webtext.wrap_links(page.paragraphs, 40)
+        row = next(i for i, x in enumerate(lines) if "Form 1" in x)
+        self.assertIn(webtext.form_button(1), lines[row])
+        cell = webtext.plain(lines[row]).index("Form")
+        self.assertEqual(webtext.link_at(lines, row, cell), ("form", 1))
+
     def test_link_at(self):
         """A click's line and character cell -> the link's number (the marks take no room)."""
         on, off = "\x03", "\x04"
@@ -235,11 +262,11 @@ class LinkMarksTest(unittest.TestCase):
         self.assertTrue(webtext.plain(lines[0]).startswith("see a long"), lines)
         self.assertIsNone(webtext.link_at(lines, 0, 0))            # "s": not a link
         self.assertIsNone(webtext.link_at(lines, 0, 3))            # the space before it
-        self.assertEqual(webtext.link_at(lines, 0, 4), 1)
-        self.assertEqual(webtext.link_at(lines, 1, 0), 1)          # its next line: still 1
+        self.assertEqual(webtext.link_at(lines, 0, 4), ("link", 1))
+        self.assertEqual(webtext.link_at(lines, 1, 0), ("link", 1))          # its next line: still 1
         last = len(lines) - 1
         cell = webtext.plain(lines[last]).index("two")
-        self.assertEqual(webtext.link_at(lines, last, cell + 2), 2)
+        self.assertEqual(webtext.link_at(lines, last, cell + 2), ("link", 2))
         self.assertIsNone(webtext.link_at(lines, last, cell + 3))  # its "[2]": not the link
         self.assertIsNone(webtext.link_at(lines, 99, 0))            # (no such line)
         self.assertIsNone(webtext.link_at([on + "x" + off], 0, 0))  # (no number: nothing)
