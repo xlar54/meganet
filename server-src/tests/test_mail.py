@@ -57,6 +57,31 @@ class MailTest(PagesBase):
         await c.wait_for(lambda: expect in self.view(c), "message shown")
         return self.view(c)
 
+    async def test_links_in_a_message(self):
+        """Web addresses in a private message: blue, wrapped by the server to the reading
+        pane, and a click opens the Web Browser there."""
+        from meganet.internet import webtext
+        from meganet.internet.web import WIN_WEB
+        alice, d = self.alice, self.server.db                # (alice: the Sysop, may browse)
+        web = next(s for s in self.server.screens.internet.services if s.name == "Web Browser")
+        fetched = []
+        web.fetch = lambda url, **kw: fetched.append(url) or webtext.Page(url, "X", ["x"], [])
+        d.send_private_message(d.user("bob")["id"], d.user("alice")["id"], "Look",
+                               ["The new games are at www.mega65.org/games, have fun."])
+        await self.inbox(alice)
+        lines = await self.read(alice, 0, "From: bob")
+        await alice.wait_for(lambda: any("\x03" in x for x in self.view(alice)), "its text")
+        lines = self.view(alice)
+        from meganet.mail import VIEW_COLS
+        self.assertTrue(all(len(x) <= VIEW_COLS for x in lines), lines)
+        row = next(i for i, x in enumerate(lines) if "\x03" in x)
+        self.assertIn("\x03www.mega65.org/games\x04,", lines[row] + lines[row + 1])
+        cell = webtext.plain(lines[row]).index("www")
+        alice.select(WIN_INBOX, gadget_of(alice.windows[WIN_INBOX], Kind.TEXTVIEW),
+                     row * 128 + cell + 1)
+        await alice.wait_for(lambda: fetched == ["https://www.mega65.org/games"], "the browser")
+        self.assertIn(WIN_WEB, alice.windows)
+
     async def test_send_read_reply_sent_delete(self):
         alice, d = self.alice, self.server.db
         await self.sign_off(self.bob)

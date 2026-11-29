@@ -15,8 +15,10 @@ import time
 from . import db as dbmod
 from . import permissions as perms
 from .compose import Composer, refuse, sent
-from .protocol import WFlag, GFlag, Icon, SLOT_MAIL, clean_text
-from .ui import Window, Button, Label, ListBox, TextView, AreaWindow
+from .protocol import WFlag, GFlag, Icon, SLOT_MAIL, LINKS_BUILD, clean_text
+from .ui import (Window, Button, Label, ListBox, TextView, AreaWindow, AREA_LIST_W,
+                 SCROLLBAR_W, CHAR_W)
+from .internet import webtext
 
 WIN_INBOX = 17
 WIN_COMPOSE = 18
@@ -24,6 +26,7 @@ TITLE = "Private Messages"
 NAME_COLS = 10                    # list rows: name, subject, date and time, " *" if unread
 SUBJECT_COLS = 22                 # (47 characters: the list's width)
 LIST_VIEW_H = 68                  # the message under the list: 7 lines (the list shows 5)
+VIEW_COLS = (AREA_LIST_W - TextView.PAD - SCROLLBAR_W) // CHAR_W   # ... its characters a line
 
 
 def message_row(m, sent_folder):
@@ -199,6 +202,7 @@ class Inbox:
                            columns="%-*s %-*s %s" % (NAME_COLS, "To" if self.sent else "From",
                                                      SUBJECT_COLS, "Subject", "Sent"))
         self.view = a.about_view
+        self.view.on_select = self._link                 # (its links)
         self.reply_b = a.command("Reply...", self._reply, default=True)
         a.command("New...", self._new)
         self.delete_b = a.command("Delete", self._delete)
@@ -256,13 +260,23 @@ class Inbox:
         self.status.set_text(text)
 
     def message_lines(self):
-        """The reading pane's lines for the picked message (none if nothing is picked)."""
+        """The reading pane's lines for the picked message (none if nothing is picked): its
+        web addresses links (blue; a click opens the Web Browser: _link), wrapped here to
+        VIEW_COLS so a click's line and cell find them."""
         if self.msg_id is None:
             return []
         m = self.db.private_message(self.msg_id)
-        return ["To: %s" % m["to_name"] if self.sent else "From: %s" % m["from_name"],
-                "Date: %s" % time.strftime("%Y-%m-%d %H:%M", time.localtime(m["sent"])),
-                "Subject: %s" % (m["subject"] or "(no subject)"), ""] + m["body"].split("\n")
+        paras = (["To: %s" % m["to_name"] if self.sent else "From: %s" % m["from_name"],
+                  "Date: %s" % time.strftime("%Y-%m-%d %H:%M", time.localtime(m["sent"])),
+                  "Subject: %s" % (m["subject"] or "(no subject)"), ""] +
+                 [webtext.linkify(line) for line in m["body"].split("\n")])
+        if (self.session.build or 0) < LINKS_BUILD:
+            paras = [webtext.plain(line) for line in paras]
+        return webtext.wrap_links(paras, VIEW_COLS)
+
+    def _link(self, view, value, double):
+        """A click on a link in the message (clients from 2.6): the Web Browser goes there."""
+        return self.mail.server.screens.internet.click_link(self.session, view, value)
 
     # ---- handlers (each checks mail.use) ----
 
