@@ -30,8 +30,6 @@ IMAGE_MAX_BYTES = 3_000_000      # a picture's file at most (bigger: refused, no
 MAX_PIXELS = 30_000_000          # its pixels at most (Pillow refuses a "decompression bomb")
 WORK_W, WORK_H = 640, 400        # shrunk to this first: the screen shows no more
 SLOT = BUFFERS[0]                # the client's picture buffer (the gallery's first)
-WEB_GALLERY = "Web Pictures"     # where S on a picture saves it (made the first time)
-WEB_GALLERY_ABOUT = "Pictures saved from the Web Browser (S on a picture)."
 TITLE_MAX = 24                   # a gallery picture's title (gallery/paint.py's)
 # The hint over the picture (the server's two sprites): "S to" / "save", white on blue
 HINT_SLOT = 13                   # its pixels' resource slot (1 chess, 2-7 the gallery, 8 One,
@@ -123,7 +121,7 @@ class WebPicture:
                              flags=WFlag.MODAL | WFlag.CLOSE, on_close=self._closed)
         self.status = win.add(Label(MARGIN, 4, 300 - 2 * MARGIN, 10, "Getting the picture..."))
         self.bar = win.add(Progress(MARGIN, 18, 300 - 2 * MARGIN))
-        win.add(Label(MARGIN, 34, 300 - 2 * MARGIN, 10, "Then S saves it to the Art Gallery."))
+        win.add(Label(MARGIN, 34, 300 - 2 * MARGIN, 10, "Then S saves it in your gallery."))
         add_buttons(win, [("Cancel", lambda b: self.end(), GFlag.CLOSES)], centre=True)   # (gone
                                                     # at once on the client: see GFlag.CLOSES)
         self.win = win
@@ -204,7 +202,7 @@ class WebPicture:
         return shown
 
     def on_key(self, key):
-        """S on the picture: saved to the Art Gallery's Web Pictures, then back to the
+        """S on the picture: saved to the user's My Private Gallery, then back to the
         browser; any other key or click: just back."""
         if not self.showing:
             return None
@@ -213,17 +211,18 @@ class WebPicture:
         return self.end()
 
     def save(self):
-        """The picture (as shown: 255 colours) into the Art Gallery's WEB_GALLERY, made the
-        first time, as an IFF file like any other; what to tell the user."""
+        """The picture (as shown: 255 colours) into the user's own My Private Gallery in the
+        Art Gallery (made the first time), as an IFF file like any other: theirs to keep, or
+        to share later by moving it (Edit Picture); what to tell the user."""
         session = self.session
         server = session.server
         if not session.can(perms.GALLERY_UPLOAD):
             return "Your account can't add pictures to the Art Gallery."
         db, area = server.db, server.screens.gallery
-        g = next((g for g in db.galleries() if g["title"].lower() == WEB_GALLERY.lower()), None)
-        gid = g["id"] if g else db.create_gallery(WEB_GALLERY, WEB_GALLERY_ABOUT)
-        if gid is None:
+        g = db.private_gallery(session.user_id)
+        if g is None:
             return "The Art Gallery couldn't take it."
+        gid = g["id"]
         img = self.img
         title = self.title()
         desc = "\n".join(["Saved from the web by %s:" % session.user] +
@@ -241,10 +240,8 @@ class WebPicture:
             return "The server couldn't save it."
         db.set_gallery_picture_path(pid, rel)
         session.log("saved web picture %s as galleries/%s (%s)" % (title, rel, self.url))
-        area.changed()
-        server.screens.live.say("New in the Art Gallery: %s, saved by %s" % (title, session.user),
-                                can=lambda v: v.can(perms.GALLERY_VIEW))
-        return "Saved in the Art Gallery: %s" % title
+        area.changed()                       # (private: no "New in the Art Gallery")
+        return "Saved in My Private Gallery: %s" % title
 
     def title(self):
         """Its title in the gallery: the page's alt text, or its file's name, or "Picture"."""

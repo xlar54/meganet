@@ -71,7 +71,7 @@ class LayoutTest(ServerTest):
         art = next(w for w in a.windows.values() if w.title == "Art Gallery")
         lb = next(gid for gid, g in art.gadgets.items() if g["kind"] == Kind.LISTBOX)
         await a.wait_for(lambda: art.gadgets[lb]["rows"], "the gallery row")
-        a.select(art.id, lb, 0)
+        a.select(art.id, lb, 1)                 # (0: the Sysop's My Private Gallery)
         a.click_text(art.id, "Open")
         await a.wait_for(lambda: any(w.done and w.title == "Art Gallery: Paintings"
                                      for w in a.windows.values()), "the gallery")

@@ -215,7 +215,8 @@ class GalleryTest(GalleryBase):
         self.alice.click_text(WIN_GALLERY, "Delete")
         await self.alice.wait_window("Delete Gallery")
         self.alice.click_text(63, "Delete")
-        await self.bob.wait_for(lambda: not any(self.rows(self.bob)), "gone for bob")
+        await self.bob.wait_for(lambda: not any(r and r.startswith("Pixels")    # (his own
+                                                for r in self.rows(self.bob)), "gone for bob")
         self.assertEqual(self.server.db.galleries(), [])
 
     async def test_view_a_picture(self):
@@ -372,6 +373,63 @@ class GalleryTest(GalleryBase):
         self.bob.click_text(WIN_GALLERY, "Delete")
         await asyncio.sleep(0.1)
         self.assertEqual(len(d.gallery_pictures(gid)), 1)
+
+    async def test_private_gallery_and_moving(self):
+        d = self.server.db
+        shared = self.gallery("Shared")
+        bob_id = d.user("bob")["id"]
+        mine = d.private_gallery(bob_id)
+        pid = d.add_gallery_picture(mine["id"], "Secret", "", 8, 8, 2, bob_id)
+        rel = "%d/%d.iff" % (mine["id"], pid)
+        os.makedirs(os.path.join(self.server.galleries_dir, str(mine["id"])), exist_ok=True)
+        with open(os.path.join(self.server.galleries_dir, rel), "wb") as f:
+            f.write(write_ilbm(pattern(8, 8, 2)))
+        d.set_gallery_picture_path(pid, rel)
+        # first in everyone's list: their own (alice's made now, empty); the heading counts
+        # the shared ones only
+        b = await self.open_area(self.bob)
+        await self.bob.wait_for(lambda: self.rows(self.bob), "bob's rows")
+        row = self.rows(self.bob)[0]
+        self.assertTrue(row.startswith("My Private Gallery ") and row.endswith(" 1 picture"), row)
+        self.assertIn("1 gallery.", [g["text"] for g in b.gadgets.values()])
+        await self.open_area(self.alice)
+        await self.alice.wait_for(lambda: self.rows(self.alice), "alice's rows")
+        row = self.rows(self.alice)[0]
+        self.assertTrue(row.startswith("My Private Gallery ") and row.endswith(" 0 pictures"), row)
+        self.assertEqual(len(self.rows(self.alice)), 2)       # (not bob's: hers and Shared)
+        self.assertEqual(d.galleries()[0]["id"], shared)       # (private ones aren't listed)
+        # nobody else gets into it, a moderator neither
+        area = self.server.screens.gallery
+        self.assertFalse(area.may_see(self.server.find_user("alice"), mine))
+        self.assertFalse(area.may_change(self.server.find_user("alice"), d.gallery_picture(pid)))
+        # bob moves his picture to Shared with Edit Picture's Gallery
+        await self.into(self.bob, "My Private Gallery")
+        await self.pick_row(self.bob, "Secret")
+        await self.bob.wait_for(lambda: self.bob.enabled(WIN_GALLERY, "Edit..."), "his")
+        self.bob.click_text(WIN_GALLERY, "Edit...")
+        dlg = await self.bob.wait_window("Edit Picture")
+        dd = gadget_of(dlg, Kind.DROPDOWN)
+        await self.bob.wait_for(lambda: dlg.gadgets[dd]["rows"], "the galleries")
+        self.assertEqual(dlg.gadgets[dd]["rows"], ["My Private Gallery", "Shared"])
+        self.bob.select(WIN_PICTURE_EDIT, dd, 1)
+        self.bob.click_text(WIN_PICTURE_EDIT, "OK")
+        await self.bob.wait_for(lambda: status_of(self.bob.windows[WIN_GALLERY])
+                                == "Moved Secret to Shared.", "moved")
+        self.assertEqual(d.gallery_picture(pid)["gallery_id"], shared)
+        self.assertTrue(os.path.exists(os.path.join(self.server.galleries_dir, rel)))   # (as is)
+        await self.bob.wait_for(lambda: not any(self.rows(self.bob)), "gone from his")
+        # now shared: alice (a moderator) may edit it, but can't put it in her private gallery
+        await self.into(self.alice, "Shared")
+        await self.pick_row(self.alice, "Secret")
+        self.alice.click_text(WIN_GALLERY, "Edit...")
+        dlg = await self.alice.wait_window("Edit Picture")
+        dd = gadget_of(dlg, Kind.DROPDOWN)
+        await self.alice.wait_for(lambda: dlg.gadgets[dd]["rows"], "the galleries")
+        self.assertEqual(dlg.gadgets[dd]["rows"], ["Shared"])
+        self.alice.click_text(WIN_PICTURE_EDIT, "Cancel")
+        # and back to bob's own
+        self.assertIn(mine["id"], [g["id"] for g, _n in area.targets(
+            self.server.find_user("bob"), d.gallery_picture(pid))])
 
 
 if __name__ == "__main__":

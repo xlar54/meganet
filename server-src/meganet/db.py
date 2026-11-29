@@ -285,7 +285,8 @@ CREATE TABLE IF NOT EXISTS galleries (           -- the Art Gallery (gallery/)
     id           INTEGER PRIMARY KEY,
     title        TEXT NOT NULL UNIQUE COLLATE NOCASE,
     description  TEXT NOT NULL DEFAULT '',       -- lines joined with newlines
-    created      INTEGER NOT NULL
+    created      INTEGER NOT NULL,
+    owner        INTEGER REFERENCES users(id)    -- a user's private gallery (else shared)
 );
 CREATE TABLE IF NOT EXISTS gallery_pictures (
     id          INTEGER PRIMARY KEY,
@@ -702,6 +703,10 @@ class Database:
             for name, decl in USER_COLUMNS:
                 if name not in cols:
                     self.conn.execute("ALTER TABLE users ADD COLUMN %s %s" % (name, decl))
+            if "owner" not in [row["name"] for row in            # (2.6: private galleries)
+                               self.conn.execute("PRAGMA table_info(galleries)")]:
+                self.conn.execute("ALTER TABLE galleries ADD COLUMN owner INTEGER "
+                                  "REFERENCES users(id)")
 
     def seed_roles(self):
         """Make the default roles on first run, and give every user without a role one: the
@@ -1479,15 +1484,39 @@ class Database:
 
     # ---- the Art Gallery (gallery/) ----
 
-    _GALLERY_SQL = ("SELECT g.id, g.title, g.description, g.created, (SELECT COUNT(*) FROM "
-                    "gallery_pictures p WHERE p.gallery_id = g.id) AS pictures FROM galleries g ")
+    _GALLERY_SQL = ("SELECT g.id, g.title, g.description, g.created, g.owner, (SELECT COUNT(*) "
+                    "FROM gallery_pictures p WHERE p.gallery_id = g.id) AS pictures "
+                    "FROM galleries g ")
 
     def galleries(self):
-        """Every gallery (id, title, description, created, pictures), sorted by title."""
-        return self.conn.execute(self._GALLERY_SQL + "ORDER BY g.title COLLATE NOCASE").fetchall()
+        """The shared galleries (id, title, description, created, owner (None), pictures),
+        sorted by title. (Private ones: private_gallery.)"""
+        return self.conn.execute(self._GALLERY_SQL + "WHERE g.owner IS NULL "
+                                 "ORDER BY g.title COLLATE NOCASE").fetchall()
 
     def gallery(self, gallery_id):
         return self.conn.execute(self._GALLERY_SQL + "WHERE g.id = ?", (gallery_id,)).fetchone()
+
+    def private_gallery(self, user_id, create=True):
+        """A user's private gallery (only they see it), made the first time if `create`; None
+        if there's none. Its title is a key no typed title can be (a tab in it: titles are
+        unique); what people see is gallery.gallery_name's."""
+        if user_id is None:
+            return None
+        g = self.conn.execute(self._GALLERY_SQL + "WHERE g.owner = ?", (user_id,)).fetchone()
+        if g is None and create:
+            with self.conn:
+                cur = self.conn.execute(
+                    "INSERT INTO galleries (title, description, created, owner) "
+                    "VALUES (?, '', ?, ?)", ("\tprivate %d" % user_id, int(time.time()), user_id))
+            g = self.gallery(cur.lastrowid)
+        return g
+
+    def move_gallery_picture(self, picture_id, gallery_id):
+        """Into another gallery (its file stays where it is: the path says where)."""
+        with self.conn:
+            self.conn.execute("UPDATE gallery_pictures SET gallery_id = ? WHERE id = ?",
+                              (gallery_id, picture_id))
 
     def create_gallery(self, title, description=""):
         """A new gallery's id, or None if the title (any case) is taken."""
@@ -1521,7 +1550,8 @@ class Database:
 
     _PICTURE_SQL = ("SELECT p.id, p.gallery_id, p.title, p.description, p.path, p.width, "
                     "p.height, p.colours, p.artist, COALESCE(u.name, '') AS artist_name, "
-                    "p.added, p.views FROM gallery_pictures p LEFT JOIN users u "
+                    "p.added, p.views, (SELECT g.owner FROM galleries g WHERE g.id = "
+                    "p.gallery_id) AS owner FROM gallery_pictures p LEFT JOIN users u "
                     "ON u.id = p.artist ")
 
     def gallery_pictures(self, gallery_id):

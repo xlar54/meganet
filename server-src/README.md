@@ -936,11 +936,10 @@ key with `permissions.register(..., like="internet.use")`.
   it with **Pillow** (`requirements.txt`; see "Running it"), makes it 255 colours (dithered,
   shrunk to the screen first) as an IFF-style `gallery.iff.Image`, converts that with the
   Art Gallery's `picture.to_screen` and shows it over the whole screen (S.PICTURE, the
-  gallery's first buffer). Any key or click puts the browser back. **S** saves it in the
-  Art Gallery first, in the gallery **Web Pictures** (made then, by the server, if missing),
-  as an IFF file titled with the alt text (or the file's name), its address in the
-  description; it needs the gallery-upload permission, and the browser's title line says
-  how it went. Two sprites say "S to save" at the bottom right while it shows (slot 13,
+  gallery's first buffer). Any key or click puts the browser back. **S** saves it first,
+  in the user's own **My Private Gallery** in the Art Gallery (see there), as an IFF file
+  titled with the alt text (or the file's name), its address in the description; it needs
+  the gallery-upload permission, and the browser's title line says how it went. Two sprites say "S to save" at the bottom right while it shows (slot 13,
   drawn from the Classic font; palette bank 1, so the picture's colours don't touch them).
 - Text in `<center>`, `align="center"` or `text-align: center` is centred (the paragraph
   marked with `webtext.CENTER`, which `wrap_links` turns into spaces in front).
@@ -987,6 +986,15 @@ one area window (58), like the File Library:
 - **The galleries:** title and pictures; the picked one's description under the list; Open
   (or double-click). Holders of `gallery.moderate` (Moderators and up) get Admin Tools: New...
   and Edit... (window 59: Title, Description) and Delete (window 63: the pictures go too).
+- **My Private Gallery** (from 2.6) is first in every list: the user's own, made the first
+  time they open the Art Gallery with `gallery.upload` (`db.private_gallery`; `galleries.owner`
+  is the user, and its stored title only a key: a tab in it). Only its owner sees it and its
+  pictures (moderators neither), and can Upload, Paint, Edit and Delete there; it can't be
+  renamed or deleted, nothing put there is announced, and the heading counts only the shared
+  galleries. Edit Picture's **Gallery** drop-down (window 60) moves a picture between it and
+  the shared galleries (`Gallery.targets`: your own pictures to your private gallery; shared
+  ones if you may upload, moderators always); the file stays where it was (the row keeps its
+  path). Into a shared gallery from a private one: "New in the Art Gallery".
 - **A gallery's pictures:** title, artist, date added; under the list the picked one's size,
   colours, views and description. View (or double-click) and Slideshow for everyone;
   Upload and Paint with `gallery.upload` (Members and up); Back. Edit... (window 60: Title,

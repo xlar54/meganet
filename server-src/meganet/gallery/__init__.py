@@ -2,7 +2,12 @@
 
     58 = Art Gallery: one window with two views, re-sent as the user moves between them:
          - the galleries (title, pictures; the picked one's description below); Open. Holders
-           of gallery.moderate also get, under "Admin Tools": New..., Edit..., Delete
+           of gallery.moderate also get, under "Admin Tools": New..., Edit..., Delete.
+           First in the list: "My Private Gallery", the user's own (made the first time for
+           anyone with gallery.upload): only they see it and its pictures; they can Upload,
+           Paint, Edit and Delete in it, and Edit Picture's Gallery moves a picture between it
+           and the shared galleries (into a shared one: announced as new). The Web Browser's
+           S on a picture saves it there.
          - a gallery's pictures (title, artist, added; the picked one's size, colours, views
            and description below);
            View, Slideshow, Upload and Paint (gallery.upload; paint.py), Back; moderators
@@ -83,6 +88,21 @@ def size_line(p):
     return "%d x %d, %s" % (p["width"], p["height"], plural(p["colours"], "colour"))
 
 
+PRIVATE_TITLE = "My Private Gallery"
+PRIVATE_ABOUT = ["Only you can see this gallery and its", "pictures. To share one: Edit..., then",
+                 "pick a gallery for it."]
+
+
+def gallery_name(g):
+    """What people see: a private gallery's stored title is only a key (db.private_gallery)."""
+    return PRIVATE_TITLE if g["owner"] is not None else g["title"]
+
+
+def announce(session, text):
+    """'New in the Art Gallery' to everyone who can see it."""
+    session.server.screens.live.say(text, can=lambda v: v.can(perms.GALLERY_VIEW))
+
+
 class Gallery:
     def __init__(self, server):
         self.server = server
@@ -101,10 +121,39 @@ class Gallery:
     def moderator(session):
         return session.can(MODERATE)
 
+    @staticmethod
+    def may_see(session, g):
+        """A shared gallery, or the user's own private one."""
+        return g is not None and (g["owner"] is None or g["owner"] == session.user_id)
+
     def may_change(self, session, pic):
-        """Edit or delete a picture: moderators, and its artist."""
-        return pic is not None and (self.moderator(session) or (
-            pic["artist"] is not None and pic["artist"] == session.user_id))
+        """Edit or delete a picture: moderators, its artist, and (any picture in it) a private
+        gallery's owner. Nobody else's private pictures, moderators' included."""
+        if pic is None:
+            return False
+        if pic["owner"] is not None:
+            return pic["owner"] == session.user_id
+        return self.moderator(session) or (
+            pic["artist"] is not None and pic["artist"] == session.user_id)
+
+    def targets(self, session, pic):
+        """The galleries Edit Picture can put `pic` in: [(gallery row, its name)]: the user's
+        private gallery (for their own pictures), then the shared ones (if they may add to
+        them; moderators always)."""
+        db = self.db
+        out = []
+        mine = pic["owner"] == session.user_id or pic["artist"] == session.user_id
+        if mine and session.can(UPLOAD):
+            g = db.private_gallery(session.user_id)
+            if g is not None:
+                out.append((g, PRIVATE_TITLE))
+        elif pic["owner"] is not None:                        # (in a private one: its own)
+            out.append((db.gallery(pic["gallery_id"]), PRIVATE_TITLE))
+        if session.can(UPLOAD) or self.moderator(session):
+            out += [(g, g["title"]) for g in db.galleries()]
+        elif pic["owner"] is None:
+            out += [(g, g["title"]) for g in db.galleries() if g["id"] == pic["gallery_id"]]
+        return out[:DropDown.MAX_ROWS]
 
     # ---- the pictures on the server ----
 
@@ -176,6 +225,7 @@ class Browser:
         self.view = "galleries"
         self.gallery_id = self.picture_id = None
         self.ids = []
+        self.private_rows = 0              # 1: the list starts with My Private Gallery
         self.win = None
 
     @property
@@ -202,7 +252,8 @@ class Browser:
             del self.area.browsers[self.session]
 
     def gallery(self):
-        return self.db.gallery(self.gallery_id) if self.gallery_id is not None else None
+        g = self.db.gallery(self.gallery_id) if self.gallery_id is not None else None
+        return g if self.area.may_see(self.session, g) else None
 
     # ---- the two views ----
 
@@ -211,7 +262,7 @@ class Browser:
         g = self.gallery()
         if self.view == "pictures" and g is None:
             self.view, self.gallery_id = "galleries", None
-        title = TITLE if self.view == "galleries" else "%s: %s" % (TITLE, g["title"])
+        title = TITLE if self.view == "galleries" else "%s: %s" % (TITLE, gallery_name(g))
         a = AreaWindow(title, WIN_GALLERY, on_close=self._closed)
         self.win = a.win
         getattr(self, "_show_" + self.view)(a, g, status)
@@ -262,17 +313,19 @@ class Browser:
 
     def _heading(self, g):
         if self.view == "galleries":
-            n = len(self.ids)
+            n = len(self.ids) - self.private_rows    # (the shared ones)
             if not n:
                 return "There are no galleries yet."
             return "%s." % plural(n, "gallery").replace("gallerys", "galleries")
-        return "%s: %s" % (g["title"], plural(len(self.ids), "picture"))
+        return "%s: %s" % (gallery_name(g), plural(len(self.ids), "picture"))
 
     def _about(self):
         if self.view == "galleries":
             g = self.db.gallery(self.gallery_id) if self.gallery_id in self.ids else None
             if g is None:
                 return []
+            if g["owner"] is not None:
+                return PRIVATE_ABOUT
             return g["description"].split("\n") if g["description"] else ["(No description.)"]
         p = self.db.gallery_picture(self.picture_id) if self.picture_id in self.ids else None
         if p is None:
@@ -283,9 +336,12 @@ class Browser:
 
     # the galleries
     def _rows_galleries(self, g=None):
-        gs = self.db.galleries()
+        mine = self.db.private_gallery(self.session.user_id,   # (first; made for anyone who
+                                       create=self.session.can(UPLOAD))   # can add to it)
+        self.private_rows = 1 if mine is not None else 0
+        gs = ([mine] if mine is not None else []) + self.db.galleries()
         self.ids = [x["id"] for x in gs]
-        return ["%-*s %4d picture%s" % (TITLE_MAX, x["title"], x["pictures"],
+        return ["%-*s %4d picture%s" % (TITLE_MAX, gallery_name(x), x["pictures"],
                                         "" if x["pictures"] == 1 else "s") for x in gs]
 
     def _show_galleries(self, a, g, status):
@@ -499,6 +555,9 @@ class Browser:
         g = self.db.gallery(self.gallery_id) if self.gallery_id in self.ids else None
         if g is None:
             self.say("Pick a gallery first.")
+        elif g["owner"] is not None:
+            self.say("Your private gallery stays as it is.")
+            return None
         return g
 
     def _new_gallery(self, button):
@@ -601,11 +660,13 @@ class GalleryDialog:
 
 
 class PictureDialog:
-    """Edit Picture (WIN_PICTURE_EDIT): its title and description."""
-    W, H = 420, 96
+    """Edit Picture (WIN_PICTURE_EDIT): its title, description and gallery (a move: between
+    the user's private gallery and the shared ones; Gallery.targets)."""
+    W, H = 420, 112
 
     def __init__(self, browser, p):
         self.b, self.picture_id, self.p = browser, p["id"], p
+        self.places = browser.area.targets(browser.session, p)
 
     def show(self):
         p = self.p
@@ -614,10 +675,15 @@ class PictureDialog:
                              win_id=WIN_PICTURE_EDIT)
         win.add(Label(8, 6, 96, 10, "Title:"))
         self.title = win.add(TextBox(112, 4, 6 + 8 * TITLE_MAX, 12, p["title"]))
-        win.add(Label(8, 22, 96, 10, "Description:"))
-        self.desc = win.add(TextArea(112, 20, 300, 38, p["description"].split("\n")
+        win.add(Label(8, 22, 96, 10, "Gallery:"))
+        here = next((i for i, (g, _n) in enumerate(self.places) if g["id"] == p["gallery_id"]),
+                    None)
+        self.where = win.add(DropDown(112, 20, 6 + 8 * TITLE_MAX + 16,
+                                      [n for _g, n in self.places], here))
+        win.add(Label(8, 38, 96, 10, "Description:"))
+        self.desc = win.add(TextArea(112, 36, 300, 38, p["description"].split("\n")
                                      if p["description"] else []))
-        self.status = win.add(Label(8, 62, self.W - 16, 10, ""))
+        self.status = win.add(Label(8, 78, self.W - 16, 10, ""))
         add_buttons(win, [("OK", self._ok, GFlag.DEFAULT), ("Cancel", closer, 0)])
         self.win = win
         win.show(self.b.session)
@@ -633,11 +699,26 @@ class PictureDialog:
         problem = check_title(title)
         if problem:
             return self.status.set_text(problem[:50])
+        to = None                                  # the gallery it moves to, if it does
+        i = self.where.selected
+        if i is not None and i < len(self.places) and self.places[i][0]["id"] != p["gallery_id"]:
+            to = self.places[i][0]
+            allowed = [g["id"] for g, _n in b.area.targets(b.session, p)]   # (still allowed)
+            if to["id"] not in allowed or b.db.gallery(to["id"]) is None:
+                return self.status.set_text("It can't go to that gallery now.")
         b.db.update_gallery_picture(p["id"], title, "\n".join(tidy_lines(self.desc.lines)))
         b.session.log("edited picture %s -> %s" % (p["title"], title))
+        done = "Saved %s." % title
+        if to is not None:
+            b.db.move_gallery_picture(p["id"], to["id"])
+            name = gallery_name(to)
+            b.session.log("moved picture %s to %s" % (title, name))
+            done = ("Moved %s to %s." % (title, name))[:68]
+            if to["owner"] is None and p["owner"] is not None:    # (shared now: news)
+                announce(b.session, "New in the Art Gallery: %s by %s" % (title, b.session.user))
         self.win.close()
         b.area.changed()
-        return b.say("Saved %s." % title)
+        return b.say(done)
 
 
 class PaintChoice:
@@ -873,9 +954,9 @@ class PictureUpload(Transfer):
                                                                          img.h, rel))
         self.b.picture_id = pid
         self.end("Done: %s is in the gallery." % self.pic_title, True)
-        self.session.server.screens.live.say(
-            "New in the Art Gallery: %s by %s" % (self.pic_title, self.session.user),
-            can=lambda v: v.can(perms.GALLERY_VIEW))
+        if db.gallery(self.gallery_id)["owner"] is None:      # (a private one: no one else's)
+            announce(self.session, "New in the Art Gallery: %s by %s" % (self.pic_title,
+                                                                        self.session.user))
         area.changed()
         return None
 
