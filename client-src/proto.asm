@@ -1065,7 +1065,17 @@ _ntb:   ldx pe_i
         jsr tx_u8
         lda ge_gid
         jsr tx_u8
-        jmp tx_end
+        jsr tx_end
+        lda ge_win                      ; a button with GGF_CLOSES (a Cancel while data is
+        ldx ge_gid                      ; coming): its window goes now, not when the
+        jsr gui_find_gad                ; server's answer gets through
+        bcs _out2
+        lda gg_flags,x
+        and #GGF_CLOSES
+        beq _out2
+        lda ge_win
+        jmp gui_win_close
+_out2:  rts
 _close: lda #C_WIN_CLOSED
         jsr tx_begin
         lda ge_win

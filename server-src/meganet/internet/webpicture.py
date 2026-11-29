@@ -14,7 +14,7 @@ the server can't show pictures.
 import asyncio
 import io
 
-from ..protocol import S, Writer, WFlag, Caps, PIC_HIRES, RESOURCE_SIZE
+from ..protocol import S, Writer, WFlag, GFlag, Caps, PIC_HIRES, RESOURCE_SIZE
 from ..session import resource_messages
 from ..ui import Window, Label, Progress, add_buttons, MARGIN
 from ..gallery import BUFFERS, PACE, WIN_LOADING
@@ -90,7 +90,8 @@ class WebPicture:
                              flags=WFlag.MODAL | WFlag.CLOSE, on_close=self._closed)
         self.status = win.add(Label(MARGIN, 4, 300 - 2 * MARGIN, 10, "Getting the picture..."))
         self.bar = win.add(Progress(MARGIN, 18, 300 - 2 * MARGIN))
-        add_buttons(win, [("Cancel", lambda b: self.end(), 0)], centre=True)
+        add_buttons(win, [("Cancel", lambda b: self.end(), GFlag.CLOSES)], centre=True)   # (gone
+                                                    # at once on the client: see GFlag.CLOSES)
         self.win = win
         win.show(self.session)
 

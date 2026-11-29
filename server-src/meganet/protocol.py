@@ -388,6 +388,9 @@ class GFlag(IntFlag):
     NEEDTEXT = 32        # a button the client greys out while one text box is empty (the
                          # box's gid comes after the GADGET as the button's S.SET_VALUE)
     BOLD = 64            # a label's text in bold (older clients draw it plain)
+    CLOSES = 64          # (the same bit) a button whose click closes its window on the client
+                         # at once, before the server's answer (a Cancel while a picture is
+                         # coming: the answer waits behind it). Clients from 2.6
     LONG = 128           # a text box of up to TextBox.LONG_CHARS characters (one at a time
                          # on the client; older clients, and a second one, hold 63)
 

@@ -223,6 +223,8 @@ GGF_TOP         = 16                    ; text view: new lines never scroll it (
                                         ; the top: a web page coming in); the same bit
 GGF_NEEDTEXT    = 32                    ; button greyed while text box gg_val (an id) is empty
 GGF_BOLD        = 64                    ; label text bold (drawn twice, one pixel apart)
+GGF_CLOSES      = 64                    ; button: the program closes its window as soon as
+                                        ; it's clicked (MegaNet: a Cancel); the same bit
 GGF_LONG        = 128                   ; text box: GUI_LONGMAX - 1 characters (a GUI_LONG
                                         ; buffer, while one is free), not 63
 

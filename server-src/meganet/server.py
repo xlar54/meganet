@@ -28,6 +28,8 @@ DEFAULT_PORT = 6400
 DEFAULT_DB = os.path.join(HERE, "data", "meganet.db")
 DEFAULT_UPDATES = os.path.join(HERE, "updates")
 DEFAULT_FILELIBS = os.path.join(HERE, "filelibs")     # the file libraries' folders (filelib.py)
+SEND_BUFFER = 16384              # a client socket's kernel send buffer (a MEGA65's TCP window
+                                 # is 2,920 bytes: more only queues data ahead of a Cancel)
 DEFAULT_GALLERIES = os.path.join(HERE, "galleries")   # the Art Gallery's pictures (gallery/)
 DEFAULT_SIDLIBS = os.path.join(HERE, "sidlibs")       # the SID Music libraries (sidlib.py)
 
@@ -103,6 +105,11 @@ class Server:
         sock = writer.get_extra_info("socket")
         if sock is not None:
             sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            try:                                 # a small kernel send buffer: data waits in
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SEND_BUFFER)  # asyncio's
+            except OSError:                      # (session.unsent sees it everywhere, not
+                pass                             # only on Linux), so a Cancel's answer isn't
+                                                 # stuck behind a picture already sent
             quick_ack(sock)
             keepalive(sock)
         session = Session(self, reader, writer, self._next_id)

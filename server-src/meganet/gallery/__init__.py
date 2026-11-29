@@ -1029,8 +1029,8 @@ class Show:
                              flags=WFlag.MODAL | WFlag.CLOSE, on_close=self._cancelled)
         self.what = win.add(Label(MARGIN, 4, 300 - 2 * MARGIN, 10, self._what(l)))
         self.bar = win.add(Progress(MARGIN, 18, 300 - 2 * MARGIN))
-        add_buttons(win, [("Cancel", self._cancel, 0)], centre=True)
-        self.win = win
+        add_buttons(win, [("Cancel", self._cancel, GFlag.CLOSES)], centre=True)  # (gone at
+        self.win = win                          # once on the client: GFlag.CLOSES)
         win.show(self.session)
 
     def _what(self, l):
