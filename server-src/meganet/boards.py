@@ -27,9 +27,10 @@ import time
 from . import db as dbmod
 from . import karma
 from .compose import Composer, refuse, MOD_ONLY
-from .protocol import WFlag, GFlag, clean_text
+from .protocol import WFlag, GFlag, LINKS_BUILD, clean_text
 from .ui import (add_buttons, closer, confirm, Window, Button, Label, TextBox, ListBox,
-                 TextView, CheckBox, Group, AreaWindow)
+                 TextView, CheckBox, Group, AreaWindow, AREA_LIST_W, SCROLLBAR_W, CHAR_W)
+from .internet import webtext
 
 READ, POST, MODERATE = "boards.read", "boards.post", "boards.moderate"
 
@@ -41,6 +42,7 @@ TITLE = "Message Boards"
 ACCESS_ROLES = 6                 # role rows in the Access window (the client's gadgets)
 SUBJECT_COLS = 24               # a forum's topics: * subject author re last (47 characters)
 POST_VIEW_H = 82                # a topic's view: the picked post under the list of posts
+POST_COLS = (AREA_LIST_W - TextView.PAD - SCROLLBAR_W) // CHAR_W   # ... its characters a line
 BY_DATE, NEWEST = "By Date", "Newest"     # a topic's posts: oldest first, or newest first
 POST_ORDERS = [BY_DATE, NEWEST]
 
@@ -379,12 +381,23 @@ class Browser:
                                  when(p["posted"])) for p in self.posts]
 
     def post_lines(self):
+        """The picked post: its headers, then its text with web addresses as links (blue;
+        a click opens the Web Browser: _link), wrapped here to POST_COLS so a click's line
+        and cell find them."""
         if self.post_id not in self.ids:
             return []
         p = self.db.post(self.post_id)
         topic = self.db.topic(self.topic_id)
-        return (["Subject: %s" % topic["subject"], "From: %s" % p["author_name"],
-                 "Date: %s" % when(p["posted"], "%Y-%m-%d %H:%M"), ""] + p["body"].split("\n"))
+        paras = (["Subject: %s" % topic["subject"], "From: %s" % p["author_name"],
+                  "Date: %s" % when(p["posted"], "%Y-%m-%d %H:%M"), ""] +
+                 [webtext.linkify(line) for line in p["body"].split("\n")])
+        if (self.session.build or 0) < LINKS_BUILD:
+            paras = [webtext.plain(line) for line in paras]
+        return webtext.wrap_links(paras, POST_COLS)
+
+    def _link(self, view, value, double):
+        """A click on a link in the post (clients from 2.6): the Web Browser goes there."""
+        return self.boards.server.screens.internet.click_link(self.session, view, value)
 
     def _show_topic(self, a, forum, status):
         rows = self._rows_topic(forum)
@@ -402,6 +415,7 @@ class Browser:
         if self.post_id in self.ids:
             self.list.selected = self.ids.index(self.post_id)
         self.view_box = a.about_view
+        self.view_box.on_select = self._link                         # (its links)
         self.need = []                                               # (need a post picked)
         if self.boards.can_post(self.session, forum):
             a.command("Reply...", self._reply, default=True)

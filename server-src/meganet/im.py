@@ -156,12 +156,7 @@ class IMs:
     def _link(self, win, value):
         """A click on a link in the conversation (clients from 2.6: line * 128 + cell, the
         line counted from the first one the client holds): the Web Browser goes there."""
-        lines = win.view.lines
-        first = len(lines) - min(len(lines), TextView.CLIENT_LINES)
-        url = webtext.link_text_at(lines, first + (value >> 7), value & 127)
-        if url:
-            return self.server.screens.internet.browse(win.owner, url)
-        return None
+        return self.server.screens.internet.click_link(win.owner, win.view, value)
 
     def settings_changed(self):
         """New User IM settings or someone's permissions changed: every IM window's Send

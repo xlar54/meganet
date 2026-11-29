@@ -13,6 +13,7 @@ import pkgutil
 from .. import permissions as perms
 from ..ui import AreaWindow
 from .base import Integration
+from . import webtext
 
 log = logging.getLogger("meganet")
 INTERNET_USE = perms.INTERNET_USE
@@ -91,6 +92,15 @@ class InternetArea:
             return session.alert("Internet", "Your account can't use %s." % service.name)
         session.log("internet: opened %s" % service.name)
         return service.open(session)
+
+    def click_link(self, session, view, value):
+        """C.SELECT on a text view whose lines the server wrapped (webtext.wrap_links: chat,
+        instant messages, a message board post): value = line * 128 + cell, the line counted
+        from the first one the client holds (the last CLIENT_LINES). A link there: browse."""
+        lines = view.lines
+        first = len(lines) - min(len(lines), view.CLIENT_LINES)
+        url = webtext.link_text_at(lines, first + (value >> 7), value & 127)
+        return self.browse(session, url) if url else None
 
     def browse(self, session, url):
         """A link clicked elsewhere (a chat message): the Web Browser at `url`, for those who

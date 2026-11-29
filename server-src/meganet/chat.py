@@ -376,12 +376,7 @@ class RoomWindow:
     def _link(self, view, value, double):
         """A click on a link in the conversation (clients from 2.6: line * 128 + cell, the
         line counted from the first one the client holds): the Web Browser goes there."""
-        lines = self.view.lines
-        first = len(lines) - min(len(lines), TextView.CLIENT_LINES)
-        url = webtext.link_text_at(lines, first + (value >> 7), value & 127)
-        if url:
-            return self.chat.server.screens.internet.browse(self.session, url)
-        return None
+        return self.chat.server.screens.internet.click_link(self.session, self.view, value)
 
     def _times(self, box, index, double):
         """Times (UTC) ticked or not: kept for them, and the conversation drawn again."""

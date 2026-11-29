@@ -780,7 +780,9 @@ Lobby). You are in one room at a time: joining another leaves the one you were i
     opens the Web Browser there (`internet.browse`; an account without it is told so). The
     server wraps the conversation's lines itself (`RoomWindow.COLS`, `webtext.wrap_links`)
     so a click's line and cell find the link (`webtext.link_text_at`). Instant messages
-    work the same way (`im.py`);
+    and Message Board posts work the same way (`im.py`; `boards.py` `post_lines`, which
+    links old posts too, since it marks them when they're shown); one helper,
+    `InternetArea.click_link`, maps the click for all three;
   - two boxes by the typing line, kept for each user: **Blank lines** (`users.chat_spaced`,
     on at first: a blank line between messages) and under it **Times (UTC)**
     (`users.chat_times`: `12/27 14:00 - ` before each message). Changing either draws the

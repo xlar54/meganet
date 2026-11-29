@@ -101,6 +101,38 @@ class BoardsTest(PagesBase):
         self.assertTrue(any(g["text"].endswith(": 0 new posts.")
                             for g in self.win(bob).gadgets.values()))
 
+    async def test_links_in_a_post(self):
+        """Web addresses in a post (even one written before links): blue, wrapped by the
+        server to the view, and a click opens the Web Browser there."""
+        from meganet.internet import webtext
+        from meganet.internet.web import WIN_WEB
+        alice, d = self.alice, self.server.db
+        web = next(s for s in self.server.screens.internet.services if s.name == "Web Browser")
+        fetched = []
+        web.fetch = lambda url, **kw: fetched.append(url) or webtext.Page(url, "X", ["x"], [])
+        fid = d.forums()[0]["id"]
+        d.create_topic(fid, d.user("bob")["id"], "Links", [
+            "The MEGA65's home is mega65.org and its wiki is at "
+            "https://mega65.atlassian.net/wiki/spaces/MEGA65/overview, have a look."])
+        await self.open_boards(alice)
+        await self.open_forum(alice, "General")
+        await self.pick(alice, "Links")
+        alice.windows[WIN_BOARDS].done = False
+        alice.click_text(WIN_BOARDS, "Read")
+        w = await self.shown(alice, "Reply...")
+        view = gadget_of(w, Kind.TEXTVIEW)
+        lines = w.gadgets[view]["lines"]
+        from meganet.boards import POST_COLS
+        self.assertTrue(all(len(x) <= POST_COLS for x in lines), lines)
+        self.assertIn("\x03mega65.org\x04", "".join(lines))
+        # the long one wraps: a click on its second line still gives the whole address
+        rows = [i for i, x in enumerate(lines) if "atlassian" in x or "MEGA65/overview" in x]
+        last = rows[-1]
+        alice.select(WIN_BOARDS, view, last * 128 + 1)
+        await alice.wait_for(lambda: fetched == [
+            "https://mega65.atlassian.net/wiki/spaces/MEGA65/overview"], "the browser went")
+        self.assertIn(WIN_WEB, alice.windows)
+
     async def test_post_order(self):
         """A topic's posts By Date (oldest first, the default) or Newest first, from the
         drop-down on the column heading's row; the picked post stays picked, and the order
