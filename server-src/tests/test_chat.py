@@ -456,6 +456,30 @@ class SpacingAndBoldTest(ChatBase):
         await bob.wait_for(lambda: self.lines(bob)[-3:] == ["alice: two", "", "alice: three"],
                            "on again")
 
+    async def test_boxes_kept_for_next_time(self):
+        """Both boxes are the user's: changed, signed off, signed on again, the room opens
+        with them as they were left (and its conversation drawn that way)."""
+        bob = self.bob
+        await self.enter(bob)
+        room = self.room(bob)
+        spaced, times = [gid for gid, g in sorted(room.gadgets.items())
+                         if g["kind"] == Kind.CHECKBOX]
+        bob.select(WIN_ROOM, spaced, 0)                            # Blank lines off
+        bob.select(WIN_ROOM, times, 1)                             # Times (UTC) on
+        await bob.wait_for(lambda: self.server.db.user("bob")["chat_times"], "saved")
+        await self.say(bob, "before")
+        await bob.close()
+        self.clients.remove(bob)
+        again = await self.sign_in("bob")
+        await self.enter(again)
+        room = self.room(again)
+        boxes = {g["text"]: g["value"] for g in room.gadgets.values()
+                 if g["kind"] == Kind.CHECKBOX}
+        self.assertEqual(boxes, {"Blank lines": 0, "Times (UTC)": 1})
+        await again.wait_for(lambda: any(x.endswith(" - bob: before") for x in self.lines(again)),
+                             "the history with its times")
+        self.assertNotIn("", self.lines(again))                     # (no blank lines)
+
     async def test_names_bold(self):
         alice, bob = self.alice, self.bob
         old = await self.signed_on("carol", build=BOLD_BUILD - 1)
