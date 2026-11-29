@@ -11,6 +11,10 @@ design is in [../docs/DESIGN.md](../docs/DESIGN.md), and the wire format in
 
 ## Running
 
+Python 3.11 or newer, and the packages in `requirements.txt` (only Pillow, for the Web
+Browser's pictures; without it everything else works and a picture says it can't be shown):
+`python -m pip install -r requirements.txt`.
+
 ```
 cd server-src
 python -m meganet                   # port 6400, database data/meganet.db
@@ -924,6 +928,15 @@ key with `permissions.register(..., like="internet.use")`.
   page Back returns to). It lasts while the window's session does.
 - Headings h1 and h2 are bold (BOLD_ON / BOLD_OFF, carried on to each line of a heading that
   wraps, as links are); clients before 2.6 get them in capitals instead (`upper_bold`).
+- **Pictures** (from 2.6): an `<img>` is a button in the text, **[ Picture n: its alt text ]**,
+  white on green (forms are blue; `webtext.picture_button`, the `BUTTON2_ON` mark). Tiny
+  ones (a stated width or height under 32), SVGs and `data:` pictures get none. A click
+  (`internet/webpicture.py`) opens a "Picture" window with a bar and Cancel: the server
+  gets the picture (the browser's rules: private networks refused, 3 MB at most), decodes
+  it with **Pillow** (`requirements.txt`; see "Running it"), makes it 255 colours (dithered,
+  shrunk to the screen first) as an IFF-style `gallery.iff.Image`, converts that with the
+  Art Gallery's `picture.to_screen` and shows it over the whole screen (S.PICTURE, the
+  gallery's first buffer). Any key or click puts the browser back.
 - Text in `<center>`, `align="center"` or `text-align: center` is centred (the paragraph
   marked with `webtext.CENTER`, which `wrap_links` turns into spaces in front).
 - A form's place in the text is a button, **[ Form n ]**, bold and blue: a click on it opens

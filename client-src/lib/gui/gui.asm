@@ -112,6 +112,8 @@ GUI_VIEW_CLICK  = 0                     ; 1: a click on a line of a text view wi
                                         ; in it sends GE_SELECT (lib/gui/view_click.asm)
 GUI_VIEW_FAR    = 0                     ; 1: view_click.asm is in overlay GUI_VIEW_OVL (the
 GUI_VIEW_OVL    = 0                     ; project includes it there), reached with #FAR
+GUI_BUTTON2_PAPER = GC_GREEN            ; text marks 16..8: another kind of button (white on
+                                        ; this: MegaNet's web pictures, its forms blue)
 GUI_BUTTON_PAPER = GC_BLUE              ; text marks 7..8 (a button in a text view): white
                                         ; on this palette entry (MegaNet: 252, a lighter
                                         ; fixed blue of its own)
@@ -952,10 +954,15 @@ _bold:  and #1                          ; (5: 1, on; 6: 0, off)
         iny
         bra _c
 +       cmp #7                          ; 7: a button starts (white on GUI_BUTTON_PAPER),
-        bne +                           ; 8: it ends (no room taken)
-        lda #GC_WHITE                   ; (fixed colour: the button looks the same in
-        sta gt_fg                       ; every skin, white on GUI_BUTTON_PAPER)
-        lda #GUI_BUTTON_PAPER
+        beq _btn                        ; 16: another kind (on GUI_BUTTON2_PAPER), 8: it
+        cmp #16                         ; ends (no room taken)
+        bne +
+        ldx #GUI_BUTTON2_PAPER
+        bra _btnx
+_btn:   ldx #GUI_BUTTON_PAPER
+_btnx:  lda #GC_WHITE                   ; (fixed colour: the button looks the same in
+        sta gt_fg                       ; every skin, white on its paper)
+        txa
         bra _bg
 +       cmp #8
         bne +

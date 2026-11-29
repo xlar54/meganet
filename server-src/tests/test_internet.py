@@ -35,9 +35,10 @@ class WebTextTest(unittest.TestCase):
             "nothingtop",                        # (no numbers: not links to follow)
             "",
             "  keep", "    this", "",
-            "[a cat]"])
+            webtext.picture_button(1, "a cat")])        # (a picture: a button, from 2.6)
         self.assertEqual(page.links, [("link to next", "https://site.example/next"),
                                       ("other", "https://other.example/x")])
+        self.assertEqual(page.images, [("a cat", "https://site.example/a/x.png")])
 
     def test_wrap(self):
         lines = webtext.wrap(["* a list item that goes on and on", "", "short"], 16)
@@ -193,6 +194,57 @@ class BrowserTest(ServerTest):
         rows = self.server.db.log_entries(text="web: https://long.example")[0]
         self.assertTrue(rows, "the URL is in the Server Log")
         self.assertEqual(rows[0]["area"], "internet")
+
+    async def test_picture_button(self):
+        """An <img>: a green [ Picture n: alt ] button (tiny ones none); a click gets it,
+        converts it and shows it (S.PICTURE); a click on it ends it, the browser still there."""
+        import io
+        from unittest import mock
+        from PIL import Image
+        from meganet.protocol import Caps, PIC_CLICK, BUTTON2_ON
+        a = await self.signed_on("alice", caps=Caps.PICTURE)
+        im = Image.new("RGB", (200, 100), (220, 0, 0))
+        im.paste((0, 0, 220), (100, 0, 200, 100))
+        png = io.BytesIO()
+        im.save(png, "PNG")
+        page = ('<p>Look: <a href="/big.png"><img src="/two.png" alt="two colours" '
+                'width="200"></a> <img src="/icon.png" width="16"> and '
+                '<img src="/page.html" alt="not one"></p>')      # (the first in a link, as
+                                                                   # most pictures are)
+        self.browser.fetch = lambda url, **kw: webtext.html_to_page(page, url)
+
+        def fake_raw(url, **kw):
+            if url.endswith(".png"):
+                return webtext.Fetched(url, "image/png", None, png.getvalue(), None)
+            return webtext.Fetched(url, "text/html", None, b"<p>no</p>", None)
+        w = await self.browser_window(a)
+        await self.go(a, w, "pics.example/")
+        await a.wait_for(lambda: any("Picture" in x for x in self.text(w)), "the page")
+        lines = self.text(w)
+        joined = "".join(lines)
+        self.assertIn(BUTTON2_ON, joined)                         # (green: not the forms' blue)
+        self.assertIn("[ Picture 1: two colours ]", webtext.plain(joined))
+        self.assertNotIn("Picture 3", joined)                     # (two buttons: no icon)
+        row = next(i for i, x in enumerate(lines) if "Picture 1" in webtext.plain(x))
+        cell = webtext.plain(lines[row]).index("[ Picture 1")
+        view = gid_of(w, Kind.TEXTVIEW)
+        with mock.patch.object(webtext, "fetch_raw", fake_raw):
+            a.select(WIN_WEB, view, row * 128 + cell + 3)
+            await a.wait_for(lambda: a.picture is not None, "the picture shows")
+            pal = a.picture["palette"]
+            self.assertTrue(any(r > 150 and b < 60 for r, g, b in pal), pal)   # (red)
+            self.assertTrue(any(b > 150 and r < 60 for r, g, b in pal), pal)   # (blue)
+            a.pic_key(PIC_CLICK)
+            await a.wait_for(lambda: a.picture is None, "back to the browser")
+            self.assertIn(WIN_WEB, a.windows)
+            # one that isn't a picture: said in the title, nothing shown
+            row = next(i for i, x in enumerate(lines) if "Picture 2" in webtext.plain(x))
+            cell = webtext.plain(lines[row]).index("[ Picture 2")
+            n = len(a.pictures)
+            a.select(WIN_WEB, view, row * 128 + cell + 3)
+            await a.wait_for(lambda: "isn't a picture" in self.labels(a.windows[WIN_WEB])[1],
+                             "refused")
+            self.assertEqual(len(a.pictures), n)
 
     async def test_hourglass_and_older_clients(self):
         """S.POINTER only for 2.6 clients; a load replaced by another keeps the hourglass

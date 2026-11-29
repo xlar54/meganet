@@ -1,0 +1,4 @@
+# The server's Python packages beyond Python's own. The live server's deploy installs them
+# into its venv (private/tools/deploy: pip install -r requirements.txt) before the trial
+# start-up. Pillow: the Web Browser's pictures (meganet/internet/webpicture.py).
+pillow>=10

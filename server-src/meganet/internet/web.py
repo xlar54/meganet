@@ -268,7 +268,19 @@ class WebBrowser(Integration):
         kind, n = hit
         if kind == "form":                           # a form's button: Fill In
             return self.follow(tab, len(tab.page.links) + n - 1)
+        if kind == "picture":                        # a picture's button: shown (2.6)
+            return self.show_picture(tab, n)
         return self.follow(tab, n - 1)
+
+    def show_picture(self, tab, n):
+        """Picture n of the page: got, converted and shown over the whole screen
+        (webpicture.py); any key or click comes back here."""
+        images = tab.page.images if tab.page else []
+        if not 1 <= n <= len(images):
+            return None
+        alt, url = images[n - 1]
+        from .webpicture import WebPicture
+        return WebPicture(self, tab, alt, url).start()
 
     def follow(self, tab, index):
         if tab.page is None or index is None:

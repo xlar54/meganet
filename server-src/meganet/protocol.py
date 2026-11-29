@@ -419,7 +419,10 @@ BOLD_BUILD = 8
 # after; the client draws it white on a light blue (lib/gui GUI_BUTTON_PAPER) and takes no
 # room for them. Clients from BOLD_BUILD (the same release).
 BUTTON_ON, BUTTON_OFF = "\x07", "\x08"
-MARKS = (DOTS + LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF + BUTTON_ON + BUTTON_OFF)
+BUTTON2_ON = "\x10"      # another kind of button, ended by BUTTON_OFF too: white on green
+                         # (lib/gui GUI_BUTTON2_PAPER: the Web Browser's pictures)
+MARKS = (DOTS + LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF + BUTTON_ON + BUTTON_OFF +
+         BUTTON2_ON)
 # (what clean_text(marks=True) keeps)
 
 

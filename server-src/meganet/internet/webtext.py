@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from ..protocol import LINK_ON, LINK_OFF, BOLD_ON, BOLD_OFF, BUTTON_ON, BUTTON_OFF
+from ..protocol import LINK_ON, LINK_OFF, BOLD_ON, BOLD_OFF, BUTTON_ON, BUTTON_OFF, BUTTON2_ON
 
 TIMEOUT = 15                     # seconds for the whole request
 MAX_BYTES = 1_000_000            # read at most this much of a page
@@ -33,13 +33,14 @@ class WebError(Exception):
 
 
 class Page:
-    def __init__(self, url, title, paragraphs, links, note=None, forms=None):
+    def __init__(self, url, title, paragraphs, links, note=None, forms=None, images=None):
         self.url = url               # where it ended up (after redirects)
         self.title = title
         self.paragraphs = paragraphs # text lines, unwrapped; "" = a blank line
         self.links = links           # [(text, url)], link n shown as [n] (n from 1)
         self.note = note             # e.g. "Only the first 1,000,000 bytes."
         self.forms = forms or []     # [Form], form n shown as [Form n] (n from 1)
+        self.images = images or []   # [(alt text, url)], picture n: [ Picture n ] (from 1)
 
 
 # ---- forms ----
@@ -214,10 +215,12 @@ class Fetched:
 
 
 def fetch_raw(url, accept="text/html, text/plain;q=0.9", resolve=socket.getaddrinfo,
-              jar=None, body=None, body_type=None):
+              jar=None, body=None, body_type=None, max_bytes=None):
     """Fetch `url` (blocking), refusing private networks (check_url, redirects too). Raises
     WebError with a message for the user. jar: a http.cookiejar.CookieJar the site's
-    cookies are kept in (one per browser window); body: POST these bytes (body_type)."""
+    cookies are kept in (one per browser window); body: POST these bytes (body_type).
+    max_bytes: read at most that much (default MAX_BYTES; more is cut, and noted)."""
+    limit = max_bytes or MAX_BYTES
     check_url(url, resolve)
     handlers = [_Redirects, urllib.request.HTTPSHandler(context=ssl_context())]
     if jar is not None:
@@ -233,7 +236,7 @@ def fetch_raw(url, accept="text/html, text/plain;q=0.9", resolve=socket.getaddri
             final = resp.geturl()
             ctype = resp.headers.get_content_type()
             charset = resp.headers.get_content_charset()
-            data = resp.read(MAX_BYTES + 1)
+            data = resp.read(limit + 1)
     except WebError:
         raise
     except urllib.error.HTTPError as e:
@@ -255,9 +258,9 @@ def fetch_raw(url, accept="text/html, text/plain;q=0.9", resolve=socket.getaddri
     except (OSError, ValueError) as e:
         raise WebError("Can't open that page: %s." % e) from None
     note = None
-    if len(data) > MAX_BYTES:
-        data = data[:MAX_BYTES]
-        note = "(Only the first %d KB of this page.)" % (MAX_BYTES // 1000)
+    if len(data) > limit:
+        data = data[:limit]
+        note = "(Only the first %d KB of this page.)" % (limit // 1000)
     return Fetched(final, ctype, charset, data, note)
 
 
@@ -321,6 +324,21 @@ CENTER = "\x0e"          # a paragraph's first character: centre its lines (wrap
 NBSP = "\x0f"            # a space wrapping mustn't break at (a button's): wrap_links makes it
                          # a space again, so it's never sent either
 FORM_BUTTON = re.compile(r"\[ Form (\d+) \]")
+PICTURE_BUTTON = re.compile(r"\[ Picture (\d+)(?:: .*)? \]")
+PICTURE_ALT_MAX = 24             # a picture button's alt text (characters)
+PICTURE_MIN = 32                 # pictures the page says are smaller (icons, spacers): no button
+
+
+def picture_button(n, alt):
+    """Picture n's button in the text, like a form's but white on green (BUTTON2_ON: forms
+    are blue), clickable: the Web Browser fetches it, converts it and shows it over the
+    whole screen."""
+    alt = re.sub(r"\s+", " ", alt or "").strip()
+    if len(alt) > PICTURE_ALT_MAX:
+        alt = alt[:PICTURE_ALT_MAX - 3].rstrip() + "..."
+    text = ("[ Picture %d: %s ]" % (n, alt) if alt else "[ Picture %d ]" % n)
+    return (LINK_ON + BUTTON2_ON + BOLD_ON + text.replace(" ", NBSP) + BOLD_OFF + BUTTON_OFF +
+            LINK_OFF)
 
 
 def form_button(n):
@@ -332,7 +350,8 @@ def form_button(n):
 
 def old_client(line):
     """A line for clients before 2.6: bold text in capitals (upper_bold), buttons plain."""
-    return upper_bold(line).replace(BUTTON_ON, "").replace(BUTTON_OFF, "")
+    return (upper_bold(line).replace(BUTTON_ON, "").replace(BUTTON2_ON, "")
+            .replace(BUTTON_OFF, ""))
 
 
 BLOCK = {"p", "div", "br", "li", "tr", "table", "section", "article", "header", "footer",
@@ -366,6 +385,7 @@ class _Text(html.parser.HTMLParser):
         self.lists = []              # "ul" / "ol" counters
         self.heading = None
         self.blocks = []             # [tag, centred?] of the block elements open
+        self.images = []             # [(alt, url)]: the pictures with a button in the text
 
         # forms: read wherever they are, hidden parts too (a site's search box is often in
         # a role="search" part the text leaves out)
@@ -583,8 +603,20 @@ class _Text(html.parser.HTMLParser):
             if self.cur and "".join(self.cur).strip():
                 self.cur.append("  ")
         elif tag == "img":
-            alt = (a.get("alt") or "").strip()
-            if alt:
+            alt = ascii_text(a.get("alt") or "").strip()
+            src = (a.get("src") or "").strip()
+            if not src or src.startswith("data:"):      # (lazy loading: the real one here)
+                src = (a.get("data-src") or a.get("data-original") or "").strip()
+            sizes = [a.get(k) or "" for k in ("width", "height")]
+            tiny = any(s.isdigit() and int(s) < PICTURE_MIN for s in sizes)
+            url = urllib.parse.urljoin(self.base, src) if src else ""
+            # (inside a link too, as most pictures are: a click finds the innermost marks,
+            # the button's)
+            if (url.startswith(("http://", "https://")) and not tiny
+                    and not urllib.parse.urlparse(url).path.lower().endswith(".svg")):
+                self.images.append((alt, url))           # a button: the browser shows it
+                self.cur.append(picture_button(len(self.images), alt) + " ")
+            elif alt:
                 self.cur.append("[%s] " % alt)
         elif tag == "input":
             kind = (a.get("type") or "text").lower()
@@ -683,7 +715,7 @@ def html_to_page(text, url, note=None):
     while paras and paras[-1] == "":
         paras.pop()
     title = ascii_text(re.sub(r"\s+", " ", p.title or "")).strip() or url
-    return Page(url, title, paras, p.links, note, p.forms)
+    return Page(url, title, paras, p.links, note, p.forms, p.images)
 
 
 def wrap_links(paragraphs, width):
@@ -694,11 +726,12 @@ def wrap_links(paragraphs, width):
     starts with CENTER has its lines centred (spaces in front)."""
     out = []
     for para in paragraphs:
-        link = bold = button = False
+        link = bold = False
+        button = None                    # (the button mark open: BUTTON_ON or BUTTON2_ON)
         centre = para.startswith(CENTER)
         for line in wrap([para.lstrip(CENTER)], max(10, width - 3)):
             if line:
-                line = ((LINK_ON if link else "") + (BUTTON_ON if button else "") +
+                line = ((LINK_ON if link else "") + (button or "") +
                         (BOLD_ON if bold else "") + line)
                 if centre:
                     room = width - len(line)                 # (the marks count on the client)
@@ -708,8 +741,8 @@ def wrap_links(paragraphs, width):
                     link = ch == LINK_ON
                 elif ch in (BOLD_ON, BOLD_OFF):
                     bold = ch == BOLD_ON
-                elif ch in (BUTTON_ON, BUTTON_OFF):
-                    button = ch == BUTTON_ON
+                elif ch in (BUTTON_ON, BUTTON2_ON, BUTTON_OFF):
+                    button = None if ch == BUTTON_OFF else ch   # (which kind: it reopens)
             out.append(line.replace(NBSP, " "))
     return out
 
@@ -724,7 +757,7 @@ def upper_bold(line):
 
 
 LINK_NUMBER = re.compile(r"\[(\d+)\]")
-NO_ROOM = (LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF + BUTTON_ON + BUTTON_OFF)  # marks the client
+NO_ROOM = (LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF + BUTTON_ON + BUTTON_OFF + BUTTON2_ON)  # marks the client
                                                                             # draws in no room
 
 
@@ -756,6 +789,9 @@ def link_at(lines, row, col):
         m = FORM_BUTTON.fullmatch(plain(text + s[:k]))
         if m:
             return ("form", int(m.group(1)))
+        m = PICTURE_BUTTON.fullmatch(plain(text + s[:k]))
+        if m:
+            return ("picture", int(m.group(1)))
         after = s[k + 1:] or (lines[r + 1] if r + 1 < len(lines) else "")
         m = LINK_NUMBER.match(after)
         return ("link", int(m.group(1))) if m else None
