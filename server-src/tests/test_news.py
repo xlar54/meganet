@@ -42,6 +42,31 @@ class NewsTest(PagesBase):
         await c.wait_for(lambda: WIN_NEWS_EDIT not in c.windows, "composer closed")
         return comp
 
+    async def test_links_in_a_bulletin(self):
+        """Web addresses in a bulletin: blue, wrapped by the server; a click closes the
+        (modal) bulletin and opens the Web Browser there."""
+        from meganet.internet import webtext
+        from meganet.internet.web import WIN_WEB
+        alice = self.alice                                  # (the Sysop: may browse)
+        web = next(s for s in self.server.screens.internet.services if s.name == "Web Browser")
+        fetched = []
+        web.fetch = lambda url, **kw: fetched.append(url) or webtext.Page(url, "X", ["x"], [])
+        await self.open_news(alice)
+        await self.write(alice, "New...", "New Bulletin", "Version 2.6",
+                         ["What's new: see https://mega65.org/news for more."], "Post")
+        await alice.wait_for(lambda: self.rows(alice), "listed")
+        await self.click_row(alice, 0)
+        await alice.wait_for(lambda: self.reader(alice)[2], "its text")
+        lines = self.reader(alice)[2]
+        self.assertIn("\x03https://mega65.org/news\x04", "".join(lines))
+        row = next(i for i, x in enumerate(lines) if "\x03" in x)
+        cell = webtext.plain(lines[row]).index("https")
+        w = alice.windows[WIN_NEWS_READ]
+        alice.select(WIN_NEWS_READ, gadget_of(w, Kind.TEXTVIEW), row * 128 + cell + 4)
+        await alice.wait_for(lambda: fetched == ["https://mega65.org/news"], "the browser went")
+        self.assertNotIn(WIN_NEWS_READ, alice.windows)               # (closed first)
+        self.assertIn(WIN_WEB, alice.windows)
+
     async def test_post_edit_delete(self):
         alice, bob = self.alice, self.bob                   # alice: Sysop; bob: New User
         db = self.server.db

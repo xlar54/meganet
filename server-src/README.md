@@ -500,6 +500,9 @@ Areas > Private Messages (`meganet/mail.py`, `mail.use`):
 ## News
 
 **Areas > News** (`meganet/news.py`; `news.read`, everyone from New User up):
+- **Links:** web addresses in a bulletin are blue, and from 2.6 a click on one closes the
+  bulletin (its window is modal) and opens the Web Browser there, as in chat and the Message
+  Boards (`webtext.linkify`, the text wrapped by the server to `READ_COLS`).
 - **Unread news:** a bulletin is unread until you open it, and again after it's edited (the
   `news_reads` table keeps the version each user read). While any are unread you have the
   newspaper icon (slot 6, "2 unread news bulletins"; a click opens News), and closing the

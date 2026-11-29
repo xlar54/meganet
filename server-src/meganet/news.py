@@ -21,8 +21,10 @@ import time
 
 from . import permissions as perms
 from .compose import Composer, refuse
-from .protocol import WFlag, GFlag, Icon, SLOT_NEWS, clean_text
-from .ui import add_buttons, closer, Window, Button, Label, ListBox, TextView, AreaWindow
+from .protocol import WFlag, GFlag, Icon, SLOT_NEWS, LINKS_BUILD, clean_text
+from .ui import (add_buttons, closer, Window, Button, Label, ListBox, TextView, AreaWindow,
+                 SCROLLBAR_W, CHAR_W)
+from .internet import webtext
 
 READ, POST = perms.NEWS_READ, perms.NEWS_POST
 WIN_NEWS, WIN_NEWS_EDIT, WIN_NEWS_DELETE, WIN_NEWS_OFFER, WIN_NEWS_READ = 36, 37, 38, 39, 40
@@ -32,6 +34,8 @@ ROW_COLS = 47                    # characters of a list row the client shows
 # reads as it was written (as the MOTD view matches its editor).
 READ_W = Composer.W
 READ_VIEW = (8, 28, Composer.W - 16, 112)
+READ_COLS = (READ_VIEW[2] - TextView.PAD - SCROLLBAR_W) // CHAR_W   # its characters a line
+                                                       # (the server wraps it: links clickable)
 
 
 def when(t, fmt="%Y-%m-%d %H:%M"):
@@ -146,12 +150,28 @@ class News:
         win.news_id = news_id
         win.add(Label(8, 2, READ_W - 16, 10, item["headline"], GFlag.CENTRE))
         win.add(Label(8, 14, READ_W - 16, 10, by, GFlag.CENTRE))
-        win.add(TextView(*READ_VIEW, item["body"].split("\n")))
+        lines = [webtext.linkify(line) for line in item["body"].split("\n")]
+        if (session.build or 0) < LINKS_BUILD:
+            lines = [webtext.plain(line) for line in lines]
+        win.add(TextView(*READ_VIEW, webtext.wrap_links(lines, READ_COLS),
+                         on_select=lambda view, value, double: self._link(win, view, value)))
         add_buttons(win, [("OK", closer, GFlag.DEFAULT)], centre=True)
         self.readers[session] = win
         win.show(session)
         self.mark_read(session, [news_id])
         return win
+
+    def _link(self, win, view, value):
+        """A click on a web address in the bulletin (clients from 2.6): its window is modal,
+        so it closes first, then the Web Browser goes there."""
+        session = win.session
+        lines = view.lines
+        first = len(lines) - min(len(lines), view.CLIENT_LINES)
+        if not webtext.link_text_at(lines, first + (value >> 7), value & 127):
+            return None
+        win.close()
+        self.readers.pop(session, None)
+        return self.server.screens.internet.click_link(session, view, value)
 
     def changed(self):
         """A bulletin came, changed or went: everyone's newspaper icon and open News window
