@@ -5,6 +5,10 @@
 ; takeover, the 640x200 256-colour screen, the GUI (lib/gui/), the sign-on screen.
 ;
 ; Memory:
+;   $0200-$15FF  the program's after the takeover (LOW_FREE: 5 KB, nothing there yet): each
+;                KERNAL job (lib/kstream.asm) swaps the KERNAL's copy in from attic
+;                ($8260000) and the program's out ($8262000), and back after
+;   $1600-$18D6  kstream's trampoline (its source is under the variables: boot_only)
 ;   $2001-       program
 ;   $12000/$13000  screen RAMs (fcm640)
 ;   $20000-$3F3FF  the framebuffer (the ROM area, unprotected after the takeover):
@@ -67,6 +71,11 @@ GUI_VIEW_CLICK  = 1                     ; links in text views you can click (the
 GUI_VIEW_FAR    = 1                     ; Browser): lib/gui/view_click.asm, in the Art
 GUI_VIEW_OVL    = OVL_ART               ; overlay too
 GUI_SHAPES_OUT  = 1                     ; lib/gui/shapes.asm: just after entry (below)
+KS_SRC_OUT      = 1                     ; kstream's trampoline source: under the variables
+KS_LOWSAVE      = $8260000              ; ... and $0200-$15FF ours after the takeover: the
+                                        ; KERNAL's copy here, ours at +$2000 during its jobs
+LOW_FREE        = $0200                 ; so the program's own: 5 KB for buffers and tables
+LOW_FREE_END    = $1600                 ; (not code a KERNAL job runs: the job swaps it out)
 GUI_CLIP        = $1d80                 ; the clipboard: free RAM between kstream's
                                         ; kst_name ($1D00-$1D3F) and $1E00 (loader, net)
 GUI_SKIN_FAR    = 1                     ; and the skins' tables (lib/gui/skins.asm)
@@ -145,6 +154,7 @@ boot:                                   ; sprites here, where their padding neve
         .endif
 
         #TAKEOVER
+        jsr kst_low_take                ; $0200-$15FF ours from now on (KERNAL jobs swap it)
         lda #0                          ; clear the base page (random on real hardware)
         ldx #2
 -       sta $00,x
@@ -334,10 +344,12 @@ boot_code_end:                          ; (the code run before the takeover: bel
         .include "lib/sid.asm"
         .include "lib/gui/gui.asm"
         .include "lib/gui/grid.asm"
+boot_only:                              ; (from here, only used at boot: then the variables')
+        .dsection ks_src                ; kstream's trampoline: copied to KS_LOW by kst_capture
         .include "gen/palette.asm"      ; last: copied to PAL_STASH at boot (pal_stash), then
 prg_end:                                ; its bytes are the variables'
         .send res
-        .virtual palette_rgb
+        .virtual boot_only
         .dsection bss
 bss_end:
         .endv

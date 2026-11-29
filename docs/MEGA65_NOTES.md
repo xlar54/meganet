@@ -44,7 +44,7 @@ file with a marker per page, then search for register names such as `MIXREGSEL`,
 
 | Range | Status |
 |---|---|
-| `$00002-$015FF` | KERNAL / BASIC (book) |
+| `$00002-$015FF` | KERNAL / BASIC (book). After the takeover `$0200-$15FF` (5 KB) can be the program's if every KERNAL call swaps it: copy the KERNAL's `$0200-$15FF` to attic once after the takeover, then around each call DMA the program's out and the KERNAL's in, and back after; put the KERNAL's back before returning to BASIC. `lib/kstream.asm` does it (`KS_LOWSAVE`, `kst_low_take`). Tested in Xemu: disk jobs and the return to READY with junk written over `$0300-$031F` (the KERNAL's vectors). |
 | `$01600-$01EFF` | **Always free** for programs. A good base page (`$1600`) and buffers. |
 | `$00600-$007FF` | **Not free**: the C65 keeps sprite shapes there. |
 | `$0FF00-$0FFFF` | KERNAL (book) |
