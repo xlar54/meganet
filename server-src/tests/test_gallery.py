@@ -13,6 +13,7 @@ from meganet.gallery import iff, picture
 from meganet.gallery.iff import Image, read_iff, write_ilbm, IFFError, CAMG_HAM, CAMG_EHB
 from meganet.gallery.picture import (to_screen, packed_chunks, unpackbits, image_from_screen,
                                      fit, quantise)
+from meganet import permissions as perms
 from meganet.filelib import WIN_TRANSFER
 from meganet.protocol import (Caps, Kind, Local, PIC_LORES, PIC_HIRES, PIC_CLICK, PIC_ESC,
                               RESOURCE_CHUNK, S)
@@ -430,6 +431,21 @@ class GalleryTest(GalleryBase):
         # and back to bob's own
         self.assertIn(mine["id"], [g["id"] for g, _n in area.targets(
             self.server.find_user("bob"), d.gallery_picture(pid))])
+        # the pictures' tools are "Tools", for everyone
+        w = await self.into(self.bob, "Shared")
+        texts = [g["text"] for g in w.gadgets.values()]
+        self.assertIn("Tools", texts)
+        self.assertNotIn("Admin Tools", texts)
+        # someone who can't upload (a New User) still moves their own picture to a shared one
+        carol = await self.signed_on("carol", caps=CAPS)
+        cid = d.user("carol")["id"]
+        other = self.gallery("Other")
+        cpid = d.add_gallery_picture(shared, "Carols", "", 8, 8, 2, cid)
+        sess = self.server.find_user("carol")
+        self.assertFalse(sess.can(perms.GALLERY_UPLOAD))
+        self.assertIn(other, [g["id"] for g, _n in area.targets(sess, d.gallery_picture(cpid))])
+        w = await self.into(carol, "Shared")
+        self.assertIn("Tools", [g["text"] for g in w.gadgets.values()])
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@
            S on a picture saves it there.
          - a gallery's pictures (title, artist, added; the picked one's size, colours, views
            and description below);
-           View, Slideshow, Upload and Paint (gallery.upload; paint.py), Back; moderators
-           also Edit... and Delete (and an artist may edit or delete their own pictures)
+           View, Slideshow, Upload and Paint (gallery.upload; paint.py), Back; under "Tools"
+           Edit... and Delete for everyone: their own pictures (moderators: any shared one)
     59 = New Gallery / Edit Gallery (modal): Title, Description
     60 = Edit Picture (modal): Title, Description
     61 = Upload Picture (modal): a drive, an IFF file from its directory, Title, Description
@@ -137,22 +137,18 @@ class Gallery:
             pic["artist"] is not None and pic["artist"] == session.user_id)
 
     def targets(self, session, pic):
-        """The galleries Edit Picture can put `pic` in: [(gallery row, its name)]: the user's
-        private gallery (for their own pictures), then the shared ones (if they may add to
-        them; moderators always)."""
+        """The galleries Edit Picture can put `pic` in: [(gallery row, its name)]: for the
+        user's own pictures (theirs, or in their private gallery) their private gallery and
+        every shared one; for a moderator's change to someone else's, the shared ones."""
         db = self.db
         out = []
         mine = pic["owner"] == session.user_id or pic["artist"] == session.user_id
-        if mine and session.can(UPLOAD):
+        if mine:
             g = db.private_gallery(session.user_id)
             if g is not None:
                 out.append((g, PRIVATE_TITLE))
-        elif pic["owner"] is not None:                        # (in a private one: its own)
-            out.append((db.gallery(pic["gallery_id"]), PRIVATE_TITLE))
-        if session.can(UPLOAD) or self.moderator(session):
+        if mine or self.moderator(session):
             out += [(g, g["title"]) for g in db.galleries()]
-        elif pic["owner"] is None:
-            out += [(g, g["title"]) for g in db.galleries() if g["id"] == pic["gallery_id"]]
         return out[:DropDown.MAX_ROWS]
 
     # ---- the pictures on the server ----
@@ -384,11 +380,9 @@ class Browser:
         if self.upload_shown:                  # (half width: no room for "...")
             a.pair(("Upload", self._upload), ("Paint", self._paint))
         a.command("Back", self._back)
-        self.change_buttons = []
-        if self.mod or self.upload_shown:      # (moderators: any picture; artists: theirs)
-            a.section("Admin Tools" if self.mod else "Your Pictures")
-            self.change_buttons = list(a.pair(("Edit...", self._edit_picture),
-                                              ("Delete", self._delete_picture)))
+        a.section("Tools")                     # (everyone: their own pictures; moderators:
+        self.change_buttons = list(a.pair(("Edit...", self._edit_picture),     # any shared
+                                          ("Delete", self._delete_picture)))   # one)
         if status is None:
             status = "Pick a picture and View it." if rows else "No pictures here yet."
         self.status = a.status(status)

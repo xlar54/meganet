@@ -992,14 +992,14 @@ one area window (58), like the File Library:
   pictures (moderators neither), and can Upload, Paint, Edit and Delete there; it can't be
   renamed or deleted, nothing put there is announced, and the heading counts only the shared
   galleries. Edit Picture's **Gallery** drop-down (window 60) moves a picture between it and
-  the shared galleries (`Gallery.targets`: your own pictures to your private gallery; shared
-  ones if you may upload, moderators always); the file stays where it was (the row keeps its
+  the shared galleries (`Gallery.targets`: your own pictures anywhere, into your private
+  gallery too; moderators others' between shared ones); the file stays where it was (the row keeps its
   path). Into a shared gallery from a private one: "New in the Art Gallery".
 - **A gallery's pictures:** title, artist, date added; under the list the picked one's size,
   colours, views and description. View (or double-click) and Slideshow for everyone;
-  Upload and Paint with `gallery.upload` (Members and up); Back. Edit... (window 60: Title,
-  Description) and Delete for moderators (Admin Tools) and for a picture's own artist (Your
-  Pictures).
+  Upload and Paint with `gallery.upload` (Members and up); Back. Under **Tools**, for
+  everyone: Edit... (window 60: Title, Gallery, Description) and Delete, enabled for your
+  own pictures (moderators: any shared picture).
 - **View** shows the picture over the whole screen; any key or click goes back.
   **Slideshow** starts at the picked picture: Space or a click shows the next, Esc (or a
   right click) goes back, and so does Space on the last one ("That was the last picture.").
