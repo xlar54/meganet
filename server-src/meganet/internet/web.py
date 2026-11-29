@@ -96,6 +96,12 @@ class WebBrowser(Integration):
         self._window(tab)
         return None
 
+    def open_url(self, session, url):
+        """The browser (opened, or brought to the front) going to `url`: a link clicked
+        somewhere else, such as a chat message."""
+        self.open(session)
+        return self.go(self.tabs[session], url)
+
     def _window(self, tab):
         win = Window("Web Browser", 4, 13, WIN_W, WIN_H, win_id=WIN_WEB,
                      on_close=lambda w: self._closed(tab))

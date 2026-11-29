@@ -92,6 +92,16 @@ class InternetArea:
         session.log("internet: opened %s" % service.name)
         return service.open(session)
 
+    def browse(self, session, url):
+        """A link clicked elsewhere (a chat message): the Web Browser at `url`, for those who
+        may use it; others are told why not."""
+        web = next((s for s in self.services if s.name == "Web Browser"), None)
+        if web is None or not self.may_use(session, web):
+            session.warn("link %s refused: no web browser for this account" % url)
+            return session.alert("Web Browser", "Your account can't use the Web Browser.")
+        session.log("internet: a link to %s" % url)
+        return web.open_url(session, url)
+
     def disconnected(self, session):
         self.windows.pop(session, None)
         for s in self.services:

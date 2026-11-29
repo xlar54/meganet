@@ -762,6 +762,70 @@ def link_at(lines, row, col):
     return None
 
 
+# https://..., www...., or a bare name.domain with a common ending (mega65.org,
+# en.wikipedia.org/wiki/...): not every word with a dot in it (file.txt, e.g.)
+URL_TLDS = ("com|org|net|io|edu|gov|info|dev|app|ai|me|tv|co|uk|us|ca|au|nz|de|nl|fr|it|"
+            "es|se|no|dk|fi|ch|at|be|pl|cz|jp|ru|br|in")
+URL_IN_TEXT = re.compile(r"(?:https?://|www\.)[^\s<>\"']+"
+                         r"|\b(?:[a-z0-9-]+\.)+(?:%s)\b(?:/[^\s<>\"']*)?" % URL_TLDS, re.I)
+
+
+def linkify(text):
+    """Web addresses typed in text (a chat message: https://..., http://..., www....)
+    marked as links (LINK_ON ... LINK_OFF): blue on the client, and clickable where the
+    view's owner handles clicks (link_text_at). Punctuation just after one isn't part of it."""
+    def mark(m):
+        url = m.group(0)
+        tail = ""
+        while url and url[-1] in ".,;:!?)]}":
+            tail = url[-1] + tail
+            url = url[:-1]
+        return LINK_ON + url + LINK_OFF + tail if url else m.group(0)
+    return URL_IN_TEXT.sub(mark, text)
+
+
+def _ends_in_link(line):
+    return line.rfind(LINK_ON) > line.rfind(LINK_OFF)
+
+
+def link_text_at(lines, row, col):
+    """The whole text of the link on screen line `row` of `lines` at character cell `col`
+    (marks take no room), read back and on over the lines it wraps across (wrap_links
+    starts each one with LINK_ON again); None if that cell isn't a link's."""
+    if not 0 <= row < len(lines) or col < 0:
+        return None
+    line, on, cell, hit = lines[row], False, 0, None
+    for i, ch in enumerate(line):
+        if ch in NO_ROOM:
+            on = {LINK_ON: True, LINK_OFF: False}.get(ch, on)
+            continue
+        if cell == col:
+            hit = i if on else None
+            break
+        cell += 1
+    if hit is None:
+        return None
+    start = line.rfind(LINK_ON, 0, hit)
+    text = line[start + 1:hit]
+    r, cur = row, line
+    while (r > 0 and not cur[:start].strip(" " + NO_ROOM) and _ends_in_link(lines[r - 1])):
+        r -= 1                                   # (a continued link: its start further up)
+        cur = lines[r]
+        start = cur.rfind(LINK_ON)
+        text = cur[start + 1:] + text
+    s, r = line[hit:], row
+    while True:
+        k = s.find(LINK_OFF)
+        if k >= 0:
+            return plain(text + s[:k])
+        text += s
+        r += 1
+        if r >= len(lines):
+            return plain(text)
+        s = lines[r]
+        s = s[s.find(LINK_ON) + 1:] if LINK_ON in s else s
+
+
 def plain(line):
     """A line without its marks: links, bold, buttons (for clients before LINKS_BUILD; the
     News Feeds' summaries)."""

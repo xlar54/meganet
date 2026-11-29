@@ -39,9 +39,10 @@ from . import presence
 from .bank import CHAT_MIN
 from . import permissions as perms
 from .protocol import (WFlag, GFlag, clean_text, CLIENT_MAX_H, STATUS_DOT, AWAY_DOT,
-                       DOTS_BUILD, BOLD_BUILD, bold, unbold)
+                       DOTS_BUILD, BOLD_BUILD, LINKS_BUILD, bold, unbold)
 from .ui import (add_buttons, closer, confirm, Window, Button, Label, TextBox, ListBox,
-                 TextView, CheckBox, DropDown, Group, AreaWindow)
+                 TextView, CheckBox, DropDown, Group, AreaWindow, SCROLLBAR_W, CHAR_W)
+from .internet import webtext
 
 USE, MODERATE, ROOMS = "chat.use", "chat.moderate", perms.CHAT_ROOMS
 WIN_ROOM = 2
@@ -287,6 +288,8 @@ class RoomWindow:
     VIEW_H = 112                         # the conversation and who's here
     LIST_W = 128                         # who's here: the marks (+ * ~) and a name, 16 in all
     MOD_ROW = 20                         # moderators: a row of buttons under the conversation
+    VIEW_W = W - 8 - LIST_W - 16         # the conversation's width, and its characters a line
+    COLS = (VIEW_W - TextView.PAD - SCROLLBAR_W) // CHAR_W   # (the server wraps its lines)
 
     def __init__(self, chat, room, session):
         self.chat = chat
@@ -317,7 +320,8 @@ class RoomWindow:
         lx = self.W - 8 - self.LIST_W                # the people list, at the right
         self.topic = win.add(Label(8, 2, lx - 16, 10, self.topic_text()))
         win.add(Label(lx, 2, self.LIST_W, 10, self.legend()))         # (16: the list's width)
-        self.view = win.add(TextView(8, 14, lx - 16, view_h, lines, at_end=True))
+        self.view = win.add(TextView(8, 14, lx - 16, view_h, lines, at_end=True,
+                                     on_select=self._link))
         # who's here, then Rooms... under it (the right column; the boxes below, by the line
         # you type in)
         self.list = win.add(ListBox(lx, 14, self.LIST_W, view_h - 18, self.people_rows(),
@@ -356,13 +360,28 @@ class RoomWindow:
         return self
 
     def render(self, when, line):
-        """12/27 14:00 - xlar54: Hello all! (UTC) with the Times box ticked. The names are
-        bold (protocol.bold) for clients that draw it."""
-        if (self.session.build or 0) < BOLD_BUILD:
+        """A message's screen lines: "12/27 14:00 - xlar54: Hello all!" (UTC) with the Times
+        box ticked; the names bold (protocol.bold) and web addresses links (blue, clickable:
+        _link) for clients that draw them; wrapped here, to COLS, so the client's lines are
+        the server's and a click's line and cell find the link."""
+        build = self.session.build or 0
+        if build < BOLD_BUILD:
             line = unbold(line)
+        if build < LINKS_BUILD:
+            line = webtext.plain(line)
         if self.session.chat_times:
-            return time.strftime("%m/%d %H:%M - ", time.gmtime(when)) + line
-        return line
+            line = time.strftime("%m/%d %H:%M - ", time.gmtime(when)) + line
+        return webtext.wrap_links([line], self.COLS) or [""]
+
+    def _link(self, view, value, double):
+        """A click on a link in the conversation (clients from 2.6: line * 128 + cell, the
+        line counted from the first one the client holds): the Web Browser goes there."""
+        lines = self.view.lines
+        first = len(lines) - min(len(lines), TextView.CLIENT_LINES)
+        url = webtext.link_text_at(lines, first + (value >> 7), value & 127)
+        if url:
+            return self.chat.server.screens.internet.browse(self.session, url)
+        return None
 
     def _times(self, box, index, double):
         """Times (UTC) ticked or not: kept for them, and the conversation drawn again."""
@@ -390,16 +409,16 @@ class RoomWindow:
         for when, line in self.entries:
             if out and self.session.chat_spaced:
                 out.append("")
-            out.append(self.render(when, line))
+            out.extend(self.render(when, line))
         return out
 
     def add_line(self, when, line):
         self.entries.append((when, line))
         del self.entries[:-TextView.KEEP_LINES // 2]
-        if self.session.chat_spaced:
-            self.view.append_spaced(self.render(when, line))
-        else:
-            self.view.append(self.render(when, line))
+        if self.session.chat_spaced and self.view.lines:
+            self.view.append("")
+        for part in self.render(when, line):
+            self.view.append(part)
 
     def topic_text(self):
         return ("Topic: %s" % self.room.topic) if self.room.topic else (
@@ -475,9 +494,9 @@ class RoomWindow:
         if self.session.status == presence.AWAY:          # talking: they're back
             self.chat.server.screens.presence.set(self.session, presence.AVAILABLE)
         if text.lower().startswith("/me ") and text[4:].strip():   # an action: * deft waves
-            line = "* %s %s" % (bold(self.session.user), text[4:].strip())
-        else:
-            line = "%s: %s" % (bold(self.session.user), text)
+            line = "* %s %s" % (bold(self.session.user), webtext.linkify(text[4:].strip()))
+        else:                                                      # (web addresses: links)
+            line = "%s: %s" % (bold(self.session.user), webtext.linkify(text))
         self.chat.say(self.room, line, keep=True)
         self.chat.mention(self.room, self.session, text)
         s = self.session

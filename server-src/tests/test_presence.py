@@ -187,6 +187,33 @@ class InstantMessageTest(PresenceBase):
         self.assertNotIn("bob: three", view(alice, aim))
 
 
+class IMLinkTest(PresenceBase):
+    async def test_link_in_an_im_opens_the_browser(self):
+        """A web address in an instant message: blue (wrapped by the server), and a click on
+        it opens the Web Browser there; the toast shows it plain."""
+        import asyncio
+        from meganet.internet import webtext
+        from meganet.internet.web import WIN_WEB
+        alice, bob = self.alice, self.bob                          # (alice: the Sysop)
+        web = next(s for s in self.server.screens.internet.services if s.name == "Web Browser")
+        fetched = []
+        web.fetch = lambda url, **kw: fetched.append(url) or webtext.Page(url, "X", ["x"], [])
+        self.server.screens.ims.send(self.session("bob"), self.session("alice"),
+                                     "see https://mega65.org/news, quick")
+        await alice.wait_for(lambda: alice.toasts, "toast")
+        self.assertEqual(alice.toasts[-1][2], "IM from bob: see https://mega65.org/news, quick")
+        alice.notify_click(SLOT_IM)
+        aim = await alice.wait_window("IM: bob")
+        lines = aim.gadgets[gadget_of(aim, Kind.TEXTVIEW)]["lines"]
+        self.assertIn("\x03https://mega65.org/news\x04", "".join(lines))
+        row = next(i for i, x in enumerate(lines) if "\x03" in x)
+        cell = webtext.plain(lines[row]).index("https")
+        alice.select(aim.id, gadget_of(aim, Kind.TEXTVIEW), row * 128 + cell + 2)
+        await alice.wait_for(lambda: fetched == ["https://mega65.org/news"], "the browser went")
+        self.assertIn(WIN_WEB, alice.windows)
+        await asyncio.sleep(0)
+
+
 class DoorbellTest(PresenceBase):
     """A new instant or private message rings the doorbell (Sound.DOORBELL): always while
     Available, while Away only with My Account's "Ring when Away" (on by default), and once

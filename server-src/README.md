@@ -775,6 +775,12 @@ Lobby). You are in one room at a time: joining another leaves the one you were i
     leaves. RETURN sends. Rooms... is under the list of who's here.
   - each speaker's name is bold (`protocol.BOLD_ON` / `BOLD_OFF`, character 5 and 6 around
     it: clients from build 8 thicken the letters; older ones get it without the marks);
+  - web addresses in a message (`https://`, `http://`, `www.`, or a name ending in a common
+    domain such as `mega65.org`: `webtext.linkify`) are links: blue, and from 2.6 a click
+    opens the Web Browser there (`internet.browse`; an account without it is told so). The
+    server wraps the conversation's lines itself (`RoomWindow.COLS`, `webtext.wrap_links`)
+    so a click's line and cell find the link (`webtext.link_text_at`). Instant messages
+    work the same way (`im.py`);
   - two boxes by the typing line, kept for each user: **Blank lines** (`users.chat_spaced`,
     on at first: a blank line between messages) and under it **Times (UTC)**
     (`users.chat_times`: `12/27 14:00 - ` before each message). Changing either draws the

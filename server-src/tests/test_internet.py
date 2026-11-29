@@ -306,6 +306,29 @@ class LinkMarksTest(unittest.TestCase):
         self.assertNotIn("\x07", webtext.old_client(lines[row]))
         self.assertIn("\x03", webtext.old_client(lines[row]))         # (still a link)
 
+    def test_linkify_and_link_text_at(self):
+        """Typed web addresses become links (punctuation after one left out); a click on
+        one, on either of the lines it wraps over, gives the whole address."""
+        on, off = "\x03", "\x04"
+        self.assertEqual(webtext.linkify("see www.mega65.org, or https://x.example/a?b=1!"),
+                         "see " + on + "www.mega65.org" + off + ", or " + on +
+                         "https://x.example/a?b=1" + off + "!")
+        self.assertEqual(webtext.linkify("no links here"), "no links here")
+        self.assertEqual(webtext.linkify("try en.wikipedia.org/wiki/C65 or mega65.org."),
+                         "try " + on + "en.wikipedia.org/wiki/C65" + off + " or " + on +
+                         "mega65.org" + off + ".")
+        self.assertEqual(webtext.linkify("see file.txt, e.g. this"), "see file.txt, e.g. this")
+        url = "https://example.com/a/rather/long/path/to/something"
+        lines = webtext.wrap_links([webtext.linkify("look at " + url + " now")], 30)
+        rows = [i for i, x in enumerate(lines) if on in x]
+        self.assertGreater(len(rows), 1, lines)                    # (it wraps)
+        for r in rows:
+            cell = len(webtext.plain(lines[r])) - 1 if r != rows[-1] else 0
+            if r == rows[0]:
+                cell = webtext.plain(lines[r]).index("https")
+            self.assertEqual(webtext.link_text_at(lines, r, cell), url, (r, lines))
+        self.assertIsNone(webtext.link_text_at(lines, rows[0], 0))   # "look": not a link
+
     def test_link_at(self):
         """A click's line and character cell -> the link's number (the marks take no room)."""
         on, off = "\x03", "\x04"

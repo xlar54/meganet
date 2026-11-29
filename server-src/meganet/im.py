@@ -14,11 +14,14 @@
 
 from . import permissions as perms
 from .presence import AWAY, Presence
-from .protocol import WFlag, GFlag, Icon, SLOT_IM, clean_text
-from .ui import Window, Button, TextBox, TextView
+from .protocol import WFlag, GFlag, Icon, SLOT_IM, LINKS_BUILD, clean_text
+from .ui import Window, Button, TextBox, TextView, SCROLLBAR_W, CHAR_W
+from .internet import webtext
 
 TITLE = "Instant Message"
 W, H = 360, 120
+VIEW_W = 344                     # the conversation's width, and its characters a line (the
+VIEW_COLS = (VIEW_W - TextView.PAD - SCROLLBAR_W) // CHAR_W   # server wraps its lines)
 KEEP = 100
 TOAST_SECS = 8
 RECEIVE_KEY = "im_new_users_receive"     # settings table: 1 = New Users get IMs (default)
@@ -59,21 +62,33 @@ def set_new_users_receive(db, on):
 
 
 class Conversation:
-    def __init__(self, partner_id, partner_name):
+    def __init__(self, partner_id, partner_name, plain=False):
         self.partner_id = partner_id
         self.partner_name = partner_name
         self.lines = []
         self.unread = 0
         self.win = None
         self.away_noted = False
+        self.plain = plain               # its client draws no links (before LINKS_BUILD)
+
+    def wrap(self, line):
+        """A message's screen lines: wrapped here, to VIEW_COLS, so the client's lines are
+        the server's and a click on a link finds it (IMs._link)."""
+        if self.plain:
+            line = webtext.plain(line)
+        return webtext.wrap_links([line], VIEW_COLS) or [""]
 
     def add(self, line):
         """A message, after a blank line (each stands apart; none before the first)."""
-        self.lines = (self.lines + ([""] if self.lines else []) + [line])[-KEEP:]
+        parts = self.wrap(line)
+        self.lines = (self.lines + ([""] if self.lines else []) + parts)[-KEEP:]
         while self.lines and not self.lines[0]:          # (cut to KEEP: no blank at the top)
             self.lines.pop(0)
         if self.win is not None and self.win.shown:
-            self.win.view.append_spaced(line)
+            if self.win.view.lines:
+                self.win.view.append("")
+            for part in parts:
+                self.win.view.append(part)
             return True
         return False
 
@@ -92,7 +107,8 @@ class IMs:
     def conv(self, session, partner_id, partner_name):
         c = self.convs.setdefault(session, {}).get(partner_id)
         if c is None:
-            c = self.convs[session][partner_id] = Conversation(partner_id, partner_name)
+            c = self.convs[session][partner_id] = Conversation(
+                partner_id, partner_name, plain=(session.build or 0) < LINKS_BUILD)
         return c
 
     # ---- the window ----
@@ -108,7 +124,8 @@ class IMs:
         win = Window.centred("IM: %s" % partner.user, W, H,
                              flags=WFlag.CLOSE | WFlag.MOVABLE, on_close=lambda w: None)
         win.conv = c
-        win.view = win.add(TextView(8, 4, 344, 88, list(c.lines), at_end=True))
+        win.view = win.add(TextView(8, 4, VIEW_W, 88, list(c.lines), at_end=True,
+                                    on_select=lambda g, v, d: self._link(win, v)))
         win.entry = win.add(TextBox(8, 98, 280, 12, flags=GFlag.LONG))
         win.send_b = win.add(Button(296, 96, 56, 16, "Send", GFlag.DEFAULT,
                                     on_click=lambda b: self._send(b, c)))
@@ -126,11 +143,25 @@ class IMs:
         why = self.rule(win.owner, win.partner)
         win.send_b.enable(why is None)
         if why is not None and why != win.why:
+            parts = win.conv.wrap("* " + why)
             if win.shown:
-                win.view.append_spaced("* " + why)
+                if win.view.lines:
+                    win.view.append("")
+                for part in parts:
+                    win.view.append(part)
             else:
-                win.view.lines += ([""] if win.view.lines else []) + ["* " + why]
+                win.view.lines += ([""] if win.view.lines else []) + parts
         win.why = why
+
+    def _link(self, win, value):
+        """A click on a link in the conversation (clients from 2.6: line * 128 + cell, the
+        line counted from the first one the client holds): the Web Browser goes there."""
+        lines = win.view.lines
+        first = len(lines) - min(len(lines), TextView.CLIENT_LINES)
+        url = webtext.link_text_at(lines, first + (value >> 7), value & 127)
+        if url:
+            return self.server.screens.internet.browse(win.owner, url)
+        return None
 
     def settings_changed(self):
         """New User IM settings or someone's permissions changed: every IM window's Send
@@ -177,7 +208,7 @@ class IMs:
         return None
 
     def send(self, session, partner, text):
-        line = "%s: %s" % (session.user, text)
+        line = "%s: %s" % (session.user, webtext.linkify(text))  # (web addresses: links)
         mine = self.conv(session, partner.user_id, partner.user)
         mine.add(line)
         if partner.status == AWAY and not mine.away_noted:
@@ -190,7 +221,7 @@ class IMs:
         theirs = self.conv(partner, session.user_id, session.user)
         if not theirs.add(line):                 # their window isn't open: a toast + the icon
             theirs.unread += 1
-            partner.toast("IM from %s" % line, TOAST_SECS, SLOT_IM)
+            partner.toast("IM from %s" % webtext.plain(line), TOAST_SECS, SLOT_IM)
             self.refresh_icon(partner)
             partner.ring()
         elif partner.status != "available":      # (open, but they may have walked away)

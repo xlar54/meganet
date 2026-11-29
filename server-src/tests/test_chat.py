@@ -497,6 +497,53 @@ class SpacingAndBoldTest(ChatBase):
                              "typed marks")
 
 
+class LinksTest(ChatBase):
+    """Web addresses in messages: blue links (wrapped by the server, so a click's line and
+    cell find them); a click opens the Web Browser there, for those who may use it."""
+
+    async def test_link_opens_the_browser(self):
+        from meganet.internet import webtext
+        from meganet.internet.web import WIN_WEB
+        alice, bob = self.alice, self.bob                          # (alice: the Sysop)
+        web = next(s for s in self.server.screens.internet.services if s.name == "Web Browser")
+        fetched = []
+        web.fetch = lambda url, **kw: fetched.append(url) or webtext.Page(url, "X", ["x"], [])
+        await self.enter(alice)
+        await self.enter(bob)
+        await self.say(bob, "have a look at www.mega65.org please")
+        want = ": have a look at \x03www.mega65.org\x04 please"
+        await alice.wait_for(lambda: any(want in x for x in self.lines(alice, marks=True)),
+                             "the link")
+        lines = self.lines(alice, marks=True)
+        row = next(i for i, x in enumerate(lines) if "\x03" in x)
+        cell = webtext.plain(lines[row]).index("www")
+        view = gadget_of(self.room(alice), Kind.TEXTVIEW)
+        alice.select(WIN_ROOM, view, row * 128 + cell + 3)
+        await alice.wait_for(lambda: fetched == ["https://www.mega65.org"], "the browser went")
+        self.assertIn(WIN_WEB, alice.windows)
+        alice.select(WIN_ROOM, view, row * 128 + 0)                 # ("bob": not a link)
+        await asyncio.sleep(0.2)
+        self.assertEqual(len(fetched), 1)
+        # bob, a New User, may not browse: told so
+        lines = self.lines(bob, marks=True)
+        row = next(i for i, x in enumerate(lines) if "\x03" in x)
+        n = len(bob.alerts)
+        bob.select(WIN_ROOM, gadget_of(self.room(bob), Kind.TEXTVIEW),
+                   row * 128 + webtext.plain(lines[row]).index("www"))
+        await bob.wait_for(lambda: len(bob.alerts) > n, "refused")
+        self.assertIn("can't use the Web Browser", str(bob.alerts[-1]))
+
+    async def test_long_message_wrapped_by_the_server(self):
+        alice, bob = self.alice, self.bob
+        await self.enter(alice)
+        await self.enter(bob)
+        await self.say(alice, "word " * 30)
+        await bob.wait_for(lambda: sum(x.startswith("word") for x in self.lines(bob)) >= 2,
+                           "wrapped")
+        from meganet import chat as chatmod
+        self.assertTrue(all(len(x) <= chatmod.RoomWindow.COLS for x in self.lines(bob, True)))
+
+
 class ActionTest(ChatBase):
     async def test_me(self):
         alice, bob = self.alice, self.bob
