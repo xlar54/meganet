@@ -3,8 +3,9 @@
 `gui.asm` is a self-contained windowing toolkit for the 640x200, 256-colour Full Colour screen. It has
 overlapping windows with title bars, close boxes, dragging and a front-to-back order, plus buttons,
 labels, text boxes, password boxes, list boxes and text views, keyboard focus, and a two-sprite
-mouse pointer. Nothing in it
-is specific to MegaNet, so it can become a separate library later.
+mouse pointer. It was written for MegaNet (a graphical BBS client), but nothing in it depends
+on MegaNet: the template (`src/lib/gui/`) has the same files, and
+`private/examples/guidemo.asm` there is a small program using it. Keep both copies the same.
 
 ## Needs
 
@@ -45,8 +46,8 @@ left corner).
   6 (rounded button corners). The default is Classic. New drawing code must use those
   roles, not `#GC_BLACK` / `#GC_WHITE` / `#GC_LIGHT`: `tools/check_colours.py` (run by
   `build.bat`) stops the build on one unless its comment says `(fixed colour: why)`.
-  Server-drawn art for the flat icon set uses only colours every skin keeps
-  (`desktop.SKIN_STABLE`). To add a skin, add its palette lists
+  Art a program draws for the desktop's icons should use only colours every skin keeps
+  (MegaNet's server: `desktop.SKIN_STABLE`). To add a skin, add its palette lists
   and its `GS_N` bytes and raise `GUI_SKINS`; new shapes need a style bit and code.
 - **Events:**
   - `GE_CLICK`: a button released over itself, or RETURN for the front window's `GGF_DEFAULT` button.
@@ -55,8 +56,18 @@ left corner).
   - `GE_SELECT`: a list row clicked. `ge_val` = the row; bit 15 is set for a double click (the
     same row again within half a second).
 - **Lists and text views:**
-  - Each one gets an 8 KB block at `GUI_BIG_MEM` (default `$8200000`, attic), at most
-    `GUI_MAXBIG` (default 8) at a time.
+  - Each one gets a 16 KB block at `GUI_BIG_MEM` (default `$8200000`, attic), at most
+    `GUI_MAXBIG` (default 8) at a time. Lists keep 128 rows of up to 63 characters; text
+    views 128 lines of up to `GUI_VIEW_COLS` (79: any width the screen has room for).
+- **Text marks:** characters below 32 that `gui_text` draws specially in labels, list rows
+  and text views:
+  - 1, 2: a green or yellow dot (a status), the size of a letter;
+  - 3 ... 4: a link (blue), no room taken by the marks;
+  - 5 ... 6: bold (each letter thickened a pixel);
+  - 7 ... 8: a button (white on `GUI_BUTTON_PAPER`).
+
+  Colours and bold end with the line in any case. With `GUI_VIEW_CLICK`, a click on a text
+  view's line that has a link mark in it sends `GE_SELECT` (see below).
 - **Limits** (`.weak`: define them before including `gui.asm` to change them):
   - `GUI_MAXWIN` windows open at once (default 8);
   - `GUI_MAXGAD` gadgets in all of them together (default 48, at most 127);
@@ -242,7 +253,8 @@ is swapped in for the call; its variables survive):
 | Setting | File | What |
 |---|---|---|
 | `GUI_GRID_FAR = 1`, `GUI_GRID_OVL` | `grid_draw.asm` | drawing the grid gadget |
-| `GUI_VIEW_CLICK = 1` (`GUI_VIEW_FAR = 1`, `GUI_VIEW_OVL`) | `view_click.asm` | clickable links in text views: a click on a line with a link mark (character 3) sends `GE_SELECT` with value line * 64 + character cell; the program (MegaNet: the server) works out the link |
+| `GUI_SHAPES_OUT = 1` | `shapes.asm` | the pointer's 64-byte-aligned sprites: the project includes them where their padding is fixed (straight after its entry point), not at the end of gui.asm, where it moves with every code change |
+| `GUI_VIEW_CLICK = 1` (`GUI_VIEW_FAR = 1`, `GUI_VIEW_OVL`) | `view_click.asm` | clickable links in text views: a click on a line with a link mark (character 3) sends `GE_SELECT` with value line * 128 + character cell; the program (MegaNet: the server) works out the link |
 
 ## Not yet
 

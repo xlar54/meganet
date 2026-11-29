@@ -112,8 +112,9 @@ GUI_VIEW_CLICK  = 0                     ; 1: a click on a line of a text view wi
                                         ; in it sends GE_SELECT (lib/gui/view_click.asm)
 GUI_VIEW_FAR    = 0                     ; 1: view_click.asm is in overlay GUI_VIEW_OVL (the
 GUI_VIEW_OVL    = 0                     ; project includes it there), reached with #FAR
-GUI_BUTTON_PAPER = 252                  ; text marks 7..8 (a button in a text view): white
-                                        ; on this palette entry (MegaNet: its fixed blue)
+GUI_BUTTON_PAPER = GC_BLUE              ; text marks 7..8 (a button in a text view): white
+                                        ; on this palette entry (MegaNet: 252, a lighter
+                                        ; fixed blue of its own)
 GUI_SHAPES_OUT  = 0                     ; 1: the project includes lib/gui/shapes.asm (the
                                         ; pointer's 64-byte-aligned sprites) itself
         .endweak
@@ -1106,7 +1107,7 @@ _skip:  clc
         inc gt_x+1
 +       rts
 ; characters 1 and 2: a filled circle the size of a lower-case letter, 7 wide and 4 rows
-; (round on the 640x200 pixel), green (Available) or yellow (Away): the server's status dots
+; (round on the 640x200 pixel), green (Available) or yellow (Away): status dots in lists
 l_dot_glyph:    .byte 0, 0, %01111100, %11111110, %11111110, %01111100, 0, 0
 l_dot_cols:     .byte GC_GREEN, GC_YELLOW
 
@@ -1711,7 +1712,7 @@ l_wr_y0:        .fill GUI_MAXWIN
 l_wr_y1:        .fill GUI_MAXWIN
 
 ; the whole screen again, at the start of the next gui_update: many changes in one frame
-; (a server sending a window, its rows, an alert...) cost one redraw, with no flicker
+; (a window, its rows, an alert... arriving together) cost one redraw, with no flicker
 gui_redraw_later:
         lda #1
         sta l_gui_later
@@ -3161,7 +3162,7 @@ gui_gad_redraw:
         rts
 
 ; gadget X drawn again at the start of the next gui_update: many changes in a frame (a
-; server sending lines one at a time) cost one redraw
+; program adding lines one at a time) cost one redraw
 l_gg_later:
         lda #1
         sta gg_dirty,x
@@ -8474,7 +8475,7 @@ l_ed_pos:
         ldx l_ed_gs
         rts
 
-; a line from the server (APPEND) at the end of text area X (cut to its width)
+; a line added at the end of text area X (cut to its width)
 l_ed_append:
         sty l_gb_t
         stx l_ed_gs

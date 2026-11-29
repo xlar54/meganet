@@ -4,7 +4,7 @@ The GUI toolkit's drawing code must take text, box insides and the other skinned
 from the skin (gs+GS_INK, gs+GS_PAPER, ...: lib/gui/README.md, "Skins"), not load black,
 white or light grey directly: Classic hides the mistake, Dark shows black text on charcoal.
 
-So in client-src/lib/gui/gui.asm, an instruction with #GC_BLACK, #GC_WHITE or #GC_LIGHT
+So in lib/gui/gui.asm (under client-src/ or src/), an instruction with #GC_BLACK, #GC_WHITE or #GC_LIGHT
 fails the build unless its comment says "(fixed colour)" or "(fixed colour: why)": for colours that
 really are the same in every skin (the mouse pointer, the envelope icon, the desktop's
 labels, code only the Pinstripe skin runs). Data (.byte tables) isn't checked.
@@ -16,7 +16,10 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FILES = [os.path.join(ROOT, "client-src", "lib", "gui", "gui.asm")]
+# lib/gui/gui.asm wherever the project keeps its library (MegaNet: client-src/, the template
+# and most projects: src/); none: nothing to check
+FILES = [p for p in (os.path.join(ROOT, d, "lib", "gui", "gui.asm") for d in ("client-src", "src"))
+         if os.path.exists(p)]
 FIXED = re.compile(r"#\s*GC_(BLACK|WHITE|LIGHT)\b")
 MARK = "(fixed colour"                  # "(fixed colour)" or "(fixed colour: why)"
 

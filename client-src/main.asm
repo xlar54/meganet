@@ -71,6 +71,8 @@ GUI_VIEW_CLICK  = 1                     ; links in text views you can click (the
 GUI_VIEW_FAR    = 1                     ; Browser): lib/gui/view_click.asm, in the Art
 GUI_VIEW_OVL    = OVL_ART               ; overlay too
 GUI_SHAPES_OUT  = 1                     ; lib/gui/shapes.asm: just after entry (below)
+GUI_BUTTON_PAPER = 252                  ; form buttons in the browser: the game colours'
+                                        ; blue (protocol.GAME_COLOURS), lighter than links
 KS_SRC_OUT      = 1                     ; kstream's trampoline source: under the variables
 KS_LOWSAVE      = $8260000              ; ... and $0200-$15FF ours after the takeover: the
                                         ; KERNAL's copy here, ours at +$2000 during its jobs
