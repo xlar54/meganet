@@ -160,8 +160,11 @@ Xemu:
 `build.bat bridge` and starts the server and Xemu in a normal window. Then
 `private/tools/xemu_bridge.py` carries the client's network traffic to and from the server
 through Xemu's monitor port, replacing mega-ip and the Ethernet chip; everything else is real.
-Sign on with any server address, using New User the first time. It's slower than a real
-network: a few KB a second. `private/tools/bridge_test.py` runs the same thing headless.
+Sign on with any server address, using New User the first time. It's much slower than a real
+network: about 600 bytes a second headless, a few KB a second at best. A 20 KB File Library
+download takes about 35 seconds, and the Download window says "Asking drive 8..." for most of
+it, because its progress messages queue behind the file's data: it isn't stuck.
+`private/tools/bridge_test.py` runs the same thing headless.
 
 The two test builds below have **no Ethernet**, so they write their own disks,
 `target/meganet-bridge.d81` and `target/meganet-mock.d81`, and say "Xemu test build: no
