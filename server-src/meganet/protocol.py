@@ -412,7 +412,12 @@ LINKS_BUILD = 7
 # gui_text). Clients from BOLD_BUILD; older ones would show them as spaces (unbold()).
 BOLD_ON, BOLD_OFF = "\x05", "\x06"
 BOLD_BUILD = 8
-MARKS = DOTS + LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF   # what clean_text(marks=True) keeps
+# A button in a text view (the Web Browser's form buttons): BUTTON_ON before it, BUTTON_OFF
+# after; the client draws it white on a light blue (lib/gui GUI_BUTTON_PAPER) and takes no
+# room for them. Clients from BOLD_BUILD (the same release).
+BUTTON_ON, BUTTON_OFF = "\x07", "\x08"
+MARKS = (DOTS + LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF + BUTTON_ON + BUTTON_OFF)
+# (what clean_text(marks=True) keeps)
 
 
 def bold(s):

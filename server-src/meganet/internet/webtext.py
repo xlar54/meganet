@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from ..protocol import LINK_ON, LINK_OFF, BOLD_ON, BOLD_OFF
+from ..protocol import LINK_ON, LINK_OFF, BOLD_ON, BOLD_OFF, BUTTON_ON, BUTTON_OFF
 
 TIMEOUT = 15                     # seconds for the whole request
 MAX_BYTES = 1_000_000            # read at most this much of a page
@@ -318,12 +318,21 @@ def ascii_text(s):
 
 CENTER = "\x0e"          # a paragraph's first character: centre its lines (wrap_links takes
                          # it off: never sent)
+NBSP = "\x0f"            # a space wrapping mustn't break at (a button's): wrap_links makes it
+                         # a space again, so it's never sent either
 FORM_BUTTON = re.compile(r"\[ Form (\d+) \]")
 
 
 def form_button(n):
-    """Form n's button in the text: bold, in the links' blue, and clickable like one."""
-    return LINK_ON + BOLD_ON + "[ Form %d ]" % n + BOLD_OFF + LINK_OFF
+    """Form n's button in the text: bold, white on light blue, never split by wrapping, and
+    clickable like a link (it's inside one)."""
+    text = ("[ Form %d ]" % n).replace(" ", NBSP)
+    return LINK_ON + BUTTON_ON + BOLD_ON + text + BOLD_OFF + BUTTON_OFF + LINK_OFF
+
+
+def old_client(line):
+    """A line for clients before 2.6: bold text in capitals (upper_bold), buttons plain."""
+    return upper_bold(line).replace(BUTTON_ON, "").replace(BUTTON_OFF, "")
 
 
 BLOCK = {"p", "div", "br", "li", "tr", "table", "section", "article", "header", "footer",
@@ -685,11 +694,12 @@ def wrap_links(paragraphs, width):
     starts with CENTER has its lines centred (spaces in front)."""
     out = []
     for para in paragraphs:
-        link = bold = False
+        link = bold = button = False
         centre = para.startswith(CENTER)
-        for line in wrap([para.lstrip(CENTER)], max(10, width - 2)):
+        for line in wrap([para.lstrip(CENTER)], max(10, width - 3)):
             if line:
-                line = (LINK_ON if link else "") + (BOLD_ON if bold else "") + line
+                line = ((LINK_ON if link else "") + (BUTTON_ON if button else "") +
+                        (BOLD_ON if bold else "") + line)
                 if centre:
                     room = width - len(line)                 # (the marks count on the client)
                     line = " " * max(0, min(room, (width - len(plain(line))) // 2)) + line
@@ -698,7 +708,9 @@ def wrap_links(paragraphs, width):
                     link = ch == LINK_ON
                 elif ch in (BOLD_ON, BOLD_OFF):
                     bold = ch == BOLD_ON
-            out.append(line)
+                elif ch in (BUTTON_ON, BUTTON_OFF):
+                    button = ch == BUTTON_ON
+            out.append(line.replace(NBSP, " "))
     return out
 
 
@@ -712,7 +724,8 @@ def upper_bold(line):
 
 
 LINK_NUMBER = re.compile(r"\[(\d+)\]")
-NO_ROOM = LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF        # marks the client draws in no room
+NO_ROOM = (LINK_ON + LINK_OFF + BOLD_ON + BOLD_OFF + BUTTON_ON + BUTTON_OFF)  # marks the client
+                                                                            # draws in no room
 
 
 def link_at(lines, row, col):
@@ -750,9 +763,9 @@ def link_at(lines, row, col):
 
 
 def plain(line):
-    """A line without the link and bold marks (for clients before LINKS_BUILD; the News
-    Feeds' summaries)."""
-    return "".join(ch for ch in line if ch not in NO_ROOM and ch != CENTER)
+    """A line without its marks: links, bold, buttons (for clients before LINKS_BUILD; the
+    News Feeds' summaries)."""
+    return "".join(ch for ch in line if ch not in NO_ROOM and ch != CENTER).replace(NBSP, " ")
 
 
 def wrap(paragraphs, width):

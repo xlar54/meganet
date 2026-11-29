@@ -291,9 +291,17 @@ class LinkMarksTest(unittest.TestCase):
             '<p>Search: <form action="/s"><input name="q"></form></p>', "https://x.example/")
         lines = webtext.wrap_links(page.paragraphs, 40)
         row = next(i for i, x in enumerate(lines) if "Form 1" in x)
-        self.assertIn(webtext.form_button(1), lines[row])
+        self.assertIn(webtext.form_button(1).replace(webtext.NBSP, " "), lines[row])
         cell = webtext.plain(lines[row]).index("Form")
         self.assertEqual(webtext.link_at(lines, row, cell), ("form", 1))
+        # not split by wrapping (its spaces don't break), even where the words around it
+        # wrap; older clients get no button marks
+        narrow = webtext.wrap_links(["A long line of words, then " + webtext.form_button(1) +
+                                     " after it"], 20)
+        self.assertTrue(any("[ Form 1 ]" in webtext.plain(x) for x in narrow), narrow)
+        self.assertTrue(all(len(x) <= 20 for x in narrow), narrow)
+        self.assertNotIn("\x07", webtext.old_client(lines[row]))
+        self.assertIn("\x03", webtext.old_client(lines[row]))         # (still a link)
 
     def test_link_at(self):
         """A click's line and character cell -> the link's number (the marks take no room)."""

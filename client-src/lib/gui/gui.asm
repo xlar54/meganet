@@ -112,6 +112,8 @@ GUI_VIEW_CLICK  = 0                     ; 1: a click on a line of a text view wi
                                         ; in it sends GE_SELECT (lib/gui/view_click.asm)
 GUI_VIEW_FAR    = 0                     ; 1: view_click.asm is in overlay GUI_VIEW_OVL (the
 GUI_VIEW_OVL    = 0                     ; project includes it there), reached with #FAR
+GUI_BUTTON_PAPER = 252                  ; text marks 7..8 (a button in a text view): white
+                                        ; on this palette entry (MegaNet: its fixed blue)
 GUI_SHAPES_OUT  = 0                     ; 1: the project includes lib/gui/shapes.asm (the
                                         ; pointer's 64-byte-aligned sprites) itself
         .endweak
@@ -921,6 +923,8 @@ l_gd_strlen:
 gui_text:
         lda gt_fg                       ; (a link's colour ends with the text)
         sta l_gt_ink
+        lda gt_bg                       ; (and a button's paper)
+        sta l_gt_paper
         ldy #0
 _c:     cpy gt_n
         beq _done
@@ -944,6 +948,20 @@ _bold:  and #1                          ; (5: 1, on; 6: 0, off)
         sta l_gt_bold
         iny
         bra _c
++       cmp #7                          ; 7: a button starts (white on GUI_BUTTON_PAPER),
+        bne +                           ; 8: it ends (no room taken)
+        lda #GC_WHITE                   ; (fixed colour: the button looks the same in
+        sta gt_fg                       ; every skin, white on GUI_BUTTON_PAPER)
+        lda #GUI_BUTTON_PAPER
+        bra _bg
++       cmp #8
+        bne +
+        lda l_gt_ink
+        sta gt_fg
+        lda l_gt_paper
+_bg:    sta gt_bg
+        iny
+        bra _c
 +       ldx gt_pw
         beq +
         lda #'*'
@@ -954,10 +972,13 @@ _bold:  and #1                          ; (5: 1, on; 6: 0, off)
         bra _c
 _done:  lda l_gt_ink
         sta gt_fg
+        lda l_gt_paper
+        sta gt_bg
         lda #0                          ; (bold ends with the text, as links do)
         sta l_gt_bold
         rts
 l_gt_ink:       .byte 0
+l_gt_paper:     .byte 0
 l_gt_bold:      .byte 0                 ; 1: letters drawn bold (l_gd_char)
 
 ; character A at (gt_x, gt_y); gt_x moves on 8

@@ -111,7 +111,7 @@ class FillInTest(ServerTest):
         self.assertEqual(rows[-2:], ["Form 1: Search the site", "Form 2: Username"])
         # its button in the text (2.6), not the list: line * 128 + a character cell in it
         lines = w.gadgets[gid_of(w, Kind.TEXTVIEW)]["lines"]
-        row = next(i for i, x in enumerate(lines) if webtext.form_button(2) in x)
+        row = next(i for i, x in enumerate(lines) if webtext.form_button(2).replace(webtext.NBSP, " ") in x)
         cell = webtext.plain(lines[row]).index("[ Form 2 ]")
         a.select(WIN_WEB, gid_of(w, Kind.TEXTVIEW), row * 128 + cell + 2)
         f = await a.wait_window("Form 2: Username")

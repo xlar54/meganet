@@ -160,7 +160,7 @@ class WebBrowser(Integration):
             tab.title.set_text((page.title if page else "Web Browser")[:TEXT_W // 8])
         part = tab.lines[tab.at:tab.at + PAGE_LINES]
         if (tab.session.build or 0) < BOLD_BUILD:            # (older clients: headings in
-            part = [webtext.upper_bold(line) for line in part]   # capitals, not bold)
+            part = [webtext.old_client(line) for line in part]   # capitals, not bold)
         if (tab.session.build or 0) < LINKS_BUILD:           # (older clients: no blue links)
             part = [webtext.plain(line) for line in part]
         if page and page.note and tab.at + PAGE_LINES >= len(tab.lines):
