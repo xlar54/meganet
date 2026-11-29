@@ -460,6 +460,11 @@ class TextView(Gadget):
         """Characters per line on the client, after its margins and scroll bar."""
         return (self.w - self.PAD - SCROLLBAR_W) // CHAR_W
 
+    def wire_flags(self):
+        """from_top: GFlag.TOP too, so a 2.6 client doesn't follow the lines down while they
+        arrive (older ones scroll back up when they're all in: SET_VALUE 0)."""
+        return self.flags | GFlag.TOP if self.from_top else self.flags
+
     def send_contents(self):
         for line in self.lines:
             self._append(line)

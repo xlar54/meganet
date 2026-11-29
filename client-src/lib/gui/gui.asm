@@ -217,6 +217,8 @@ GGF_DISABLED    = 2
 GGF_RAWKEYS     = 4
 GGF_MULTILINE   = 8
 GGF_CENTRE      = 16                    ; label text centred
+GGF_TOP         = 16                    ; text view: new lines never scroll it (read from
+                                        ; the top: a web page coming in); the same bit
 GGF_NEEDTEXT    = 32                    ; button greyed while text box gg_val (an id) is empty
 GGF_BOLD        = 64                    ; label text bold (drawn twice, one pixel apart)
 GGF_LONG        = 128                   ; text box: GUI_LONGMAX - 1 characters (a GUI_LONG
@@ -6174,10 +6176,13 @@ gui_view_append:
         beq +
         bcs ++
 +       inc l_gb_fol
-+       ldy gg_win,x                    ; (not on screen yet, as when a window is filled
++       lda gg_flags,x                  ; GGF_TOP: it never follows them
+        and #GGF_TOP
+        bne _nofol
+        ldy gg_win,x                    ; (not on screen yet, as when a window is filled
         lda gw_shown,y                  ; before it's shown: it opens at the top)
         bne +
-        lda #0
+_nofol: lda #0
         sta l_gb_fol
 +       ldy l_gb_t
         sec                             ; width: (w - 6 - scroll bar) / 8, 1 .. GUI_VIEW_COLS

@@ -382,6 +382,9 @@ class GFlag(IntFlag):
     RAWKEYS = 4          # send every key press as C.KEY (games)
     MULTILINE = 8
     CENTRE = 16          # a label's text centred in its width
+    TOP = 16             # (the same bit) a text view: new lines never scroll it, it stays where
+                         # it is (a page read from the top, arriving). Clients from 2.6
+                         # (older ones read that bit for labels only)
     NEEDTEXT = 32        # a button the client greys out while one text box is empty (the
                          # box's gid comes after the GADGET as the button's S.SET_VALUE)
     BOLD = 64            # a label's text in bold (older clients draw it plain)

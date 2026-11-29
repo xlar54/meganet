@@ -110,8 +110,9 @@ class WebBrowser(Integration):
             text_w = (TEXT_W_FULL if (tab.session.build or 0) >= VIEW_COLS_BUILD
                       else TEXT_W_WIDE)
         tab.title = win.add(Label(MARGIN, 20, text_w, 10, "", flags=GFlag.BOLD))
-        tab.view = win.add(TextView(MARGIN, 32, text_w, 110,     # (a click on a link: from
-                                    on_select=lambda g, i, d: self.click_text(tab, i)))  # 2.6)
+        tab.view = win.add(TextView(MARGIN, 32, text_w, 110, from_top=True,  # (it stays at
+                                    on_select=lambda g, i, d: self.click_text(tab, i)))  # the
+                                    # top while a page arrives; a click on a link: from 2.6)
         if tab.wide:                                 # Hide Links: no list, the text wider
             tab.links_l = tab.links = None
         else:

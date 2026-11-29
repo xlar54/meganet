@@ -117,6 +117,9 @@ class BrowserTest(ServerTest):
         await a.wait_for(lambda: self.labels(w)[1] == "A Test Page", "the page")
         self.assertEqual(self.fetched, ["https://site.example/a/b.html"])
         self.assertIn("\x05Hello\x06", self.text(w))                # (the h1: bold)
+        from meganet.protocol import GFlag
+        self.assertTrue(w.gadgets[gid_of(w, Kind.TEXTVIEW)]["flags"] & GFlag.TOP,
+                        "the page view stays at the top while a page arrives")
         await a.wait_for(lambda: a.pointers == [True, False], "the hourglass while it loaded")
         self.assertFalse(a.busy_pointer)
         self.assertEqual(self.links(w), ["1 link to next", "2 other"])
