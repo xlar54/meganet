@@ -272,7 +272,7 @@ class Blackjack(Game):
         px, pw = PANEL_X, PANEL_W
         win.add(Label(px, 2, pw, 10, "Blackjack pays 3 to 2", flags=GFlag.BOLD))
         win.add(Label(px, 12, pw, 10, "Bets %d to %d" % (MIN_BET, MAX_BET)))
-        v.chat = win.add(TextView(px, 24, pw, 86, list(self.log)))
+        v.chat = win.add(TextView(px, 24, pw, 86, list(self.log), at_end=True))
         v.status = [win.add(Label(px, 112 + 10 * k, pw, 10, "")) for k in range(2)]
         v.entry = win.add(TextBox(px, 138, pw - 60, 12))
         win.add(Button(px + pw - 56, 136, 56, 16, "Send", GFlag.DEFAULT,

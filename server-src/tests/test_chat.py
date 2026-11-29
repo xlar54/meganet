@@ -388,6 +388,9 @@ class HistoryTest(ChatBase):
         self.assertEqual(lines[chatmod.HISTORY - 1], "alice: line %d" % (chatmod.HISTORY + 2))
         self.assertEqual(lines[-1], "* bob has entered the room")
         self.assertNotIn("* alice has entered the room", lines)     # (comings aren't kept)
+        room = self.room(bob)                                       # it opens at its end,
+        self.assertEqual(room.gadgets[gadget_of(room, Kind.TEXTVIEW)]["value"], 0xFFFF)  # not
+                                                                    # its first lines
         # the Lobby keeps it when it empties
         bob.close_box(WIN_ROOM)
         alice.close_box(WIN_ROOM)

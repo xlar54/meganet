@@ -448,13 +448,16 @@ class TextView(Gadget):
     CLIENT_LINES = 128      # wrapped lines the client keeps
     PAD = 6                 # the client's inner margins, left + right
 
-    def __init__(self, x, y, w, h, lines=(), from_top=False, **kw):
+    def __init__(self, x, y, w, h, lines=(), from_top=False, at_end=False, **kw):
         """`from_top`: a page to read from its first line (an area window's description of
         the picked item), not a log that follows its newest line; set_lines() and the
-        window's opening scroll it back to the top."""
+        window's opening scroll it back to the top. `at_end`: a conversation that opens
+        with its history (a chat room's last messages) shows its newest lines, not its
+        first (the client opens a view filled before it's shown at the top)."""
         super().__init__(x, y, w, h, "", **kw)
         self.lines = list(lines)
         self.from_top = from_top
+        self.at_end = at_end
 
     def columns(self):
         """Characters per line on the client, after its margins and scroll bar."""
@@ -470,6 +473,9 @@ class TextView(Gadget):
             self._append(line)
         if self.from_top and self.lines:
             self.scroll_to(0)
+        elif self.at_end and self.lines:
+            self.scroll_to(0xFFFF)       # (past the end: the client shows the last lines,
+                                         # and follows the new ones from there)
 
     def append(self, line):
         self.lines.append(line)

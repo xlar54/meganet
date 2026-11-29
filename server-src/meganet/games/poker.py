@@ -298,7 +298,7 @@ class Poker(Game):
         px, pw = PANEL_X, PANEL_W
         v.pot = win.add(Label(px, 2, pw, 10, "", flags=GFlag.BOLD))
         v.hand_no = win.add(Label(px, 12, pw, 10, ""))
-        v.chat = win.add(TextView(px, 24, pw, 86, list(self.log)))
+        v.chat = win.add(TextView(px, 24, pw, 86, list(self.log), at_end=True))
         v.status = [win.add(Label(px, 112 + 10 * k, pw, 10, "")) for k in range(2)]
         v.entry = win.add(TextBox(px, 138, pw - 60, 12))
         win.add(Button(px + pw - 56, 136, 56, 16, "Send", GFlag.DEFAULT,

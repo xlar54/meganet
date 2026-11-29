@@ -317,7 +317,7 @@ class RoomWindow:
         lx = self.W - 8 - self.LIST_W                # the people list, at the right
         self.topic = win.add(Label(8, 2, lx - 16, 10, self.topic_text()))
         win.add(Label(lx, 2, self.LIST_W, 10, self.legend()))         # (16: the list's width)
-        self.view = win.add(TextView(8, 14, lx - 16, view_h, lines))
+        self.view = win.add(TextView(8, 14, lx - 16, view_h, lines, at_end=True))
         # who's here, then Rooms... under it (the right column; the boxes below, by the line
         # you type in)
         self.list = win.add(ListBox(lx, 14, self.LIST_W, view_h - 18, self.people_rows(),

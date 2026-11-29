@@ -108,7 +108,7 @@ class IMs:
         win = Window.centred("IM: %s" % partner.user, W, H,
                              flags=WFlag.CLOSE | WFlag.MOVABLE, on_close=lambda w: None)
         win.conv = c
-        win.view = win.add(TextView(8, 4, 344, 88, list(c.lines)))
+        win.view = win.add(TextView(8, 4, 344, 88, list(c.lines), at_end=True))
         win.entry = win.add(TextBox(8, 98, 280, 12, flags=GFlag.LONG))
         win.send_b = win.add(Button(296, 96, 56, 16, "Send", GFlag.DEFAULT,
                                     on_click=lambda b: self._send(b, c)))
