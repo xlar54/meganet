@@ -936,7 +936,12 @@ key with `permissions.register(..., like="internet.use")`.
   it with **Pillow** (`requirements.txt`; see "Running it"), makes it 255 colours (dithered,
   shrunk to the screen first) as an IFF-style `gallery.iff.Image`, converts that with the
   Art Gallery's `picture.to_screen` and shows it over the whole screen (S.PICTURE, the
-  gallery's first buffer). Any key or click puts the browser back.
+  gallery's first buffer). Any key or click puts the browser back. **S** saves it in the
+  Art Gallery first, in the gallery **Web Pictures** (made then, by the server, if missing),
+  as an IFF file titled with the alt text (or the file's name), its address in the
+  description; it needs the gallery-upload permission, and the browser's title line says
+  how it went. Two sprites say "S to save" at the bottom right while it shows (slot 13,
+  drawn from the Classic font; palette bank 1, so the picture's colours don't touch them).
 - Text in `<center>`, `align="center"` or `text-align: center` is centred (the paragraph
   marked with `webtext.CENTER`, which `wrap_links` turns into spaces in front).
 - A form's place in the text is a button, **[ Form n ]**, bold and blue: a click on it opens

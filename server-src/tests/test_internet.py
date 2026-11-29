@@ -202,7 +202,7 @@ class BrowserTest(ServerTest):
         from unittest import mock
         from PIL import Image
         from meganet.protocol import Caps, PIC_CLICK, BUTTON2_ON
-        a = await self.signed_on("alice", caps=Caps.PICTURE)
+        a = await self.signed_on("alice", caps=Caps.PICTURE | Caps.SPRITES)
         im = Image.new("RGB", (200, 100), (220, 0, 0))
         im.paste((0, 0, 220), (100, 0, 200, 100))
         png = io.BytesIO()
@@ -234,9 +234,29 @@ class BrowserTest(ServerTest):
             pal = a.picture["palette"]
             self.assertTrue(any(r > 150 and b < 60 for r, g, b in pal), pal)   # (red)
             self.assertTrue(any(b > 150 and r < 60 for r, g, b in pal), pal)   # (blue)
+            await a.wait_for(lambda: len(a.sprites) == 2, "the S to save hint")
             a.pic_key(PIC_CLICK)
             await a.wait_for(lambda: a.picture is None, "back to the browser")
             self.assertIn(WIN_WEB, a.windows)
+            await a.wait_for(lambda: not a.sprites, "the hint gone too")
+            # S on it: saved in the Art Gallery's Web Pictures (made now), as an IFF file
+            import os
+            from meganet.gallery.iff import read_iff
+            for _ in range(2):                                  # (twice: one gallery)
+                a.select(WIN_WEB, view, row * 128 + cell + 3)
+                await a.wait_for(lambda: a.picture is not None, "shown again")
+                a.pic_key("S")
+                await a.wait_for(lambda: a.picture is None, "saved and back")
+                await a.wait_for(lambda: "Saved" in self.labels(a.windows[WIN_WEB])[1], "said")
+            d = self.server.db
+            gals = [g for g in d.galleries() if g["title"] == "Web Pictures"]
+            self.assertEqual(len(gals), 1)
+            pics = d.gallery_pictures(gals[0]["id"])
+            self.assertEqual([p["title"] for p in pics], ["two colours", "two colours"])
+            data = open(self.server.screens.gallery.full_path(pics[0]["path"]), "rb").read()
+            img = read_iff(data)                                # (the gallery reads it back)
+            self.assertEqual((img.w, img.h), (200, 100))
+            self.assertIn("pics.example/two.png", pics[0]["description"])
             # one that isn't a picture: said in the title, nothing shown
             row = next(i for i, x in enumerate(lines) if "Picture 2" in webtext.plain(x))
             cell = webtext.plain(lines[row]).index("[ Picture 2")
