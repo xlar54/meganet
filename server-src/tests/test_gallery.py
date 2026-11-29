@@ -133,6 +133,21 @@ class ScreenTest(unittest.TestCase):
         blank = packed_chunks(bytes(64000))
         self.assertLess(sum(len(p) for _, p in blank), 1100)
 
+    def test_make_d81(self):
+        from meganet import d81
+        big, small = bytes((i * 7) & 255 for i in range(300000)), b"x" * 254
+        img = d81.make_d81("PICTURES", [("BIG.IFF", "PRG", big), ("SMALL", "SEQ", small),
+                                        ("EMPTY", "USR", b"")])
+        self.assertEqual(len(img), 819200)
+        self.assertEqual([(f[0], f[1]) for f in d81.files(img)],
+                         [("BIG.IFF", 0x82), ("SMALL", 0x81), ("EMPTY", 0x83)])
+        self.assertEqual((d81.read(img, "big.iff"), d81.read(img, "SMALL"),
+                          d81.read(img, "EMPTY")), (big, small, b""))
+        free = sum(img[d81._at(40, 1 + h) + 16 + i * 6] for h in range(2) for i in range(40))
+        self.assertEqual(free, d81.FREE_BLOCKS - d81.blocks(300000) - 1 - 1)
+        with self.assertRaises(d81.D81Error):
+            d81.make_d81("X", [("HUGE", "PRG", bytes(d81.FREE_BLOCKS * 254 + 1))])
+
 
 class GalleryBase(ServerTest):
     async def asyncSetUp(self):
@@ -374,6 +389,58 @@ class GalleryTest(GalleryBase):
         self.bob.click_text(WIN_GALLERY, "Delete")
         await asyncio.sleep(0.1)
         self.assertEqual(len(d.gallery_pictures(gid)), 1)
+
+    async def test_save_to_drive_and_sd(self):
+        from meganet import d81
+        img = pattern(64, 32, 4)
+        gid = self.gallery("Disk", [("Stripes", img)])
+        iff_bytes = open(os.path.join(self.server.galleries_dir, self.server.db.gallery_pictures(
+            gid)[0]["path"]), "rb").read()
+        bob = self.bob
+        bob.storage.drives[8] = {"name": "ART", "files": {}}
+        await self.into(bob, "Disk")
+        await self.pick_row(bob, "Stripes")
+        await bob.wait_for(lambda: bob.enabled(WIN_GALLERY, "Save..."), "Save... on")
+        bob.click_text(WIN_GALLERY, "Save...")
+        w = await bob.wait_window("Save Picture")
+        self.assertEqual(w.gadgets[gadget_of(w, Kind.TEXTBOX)]["text"], "STRIPES.IFF")
+        bob.click_text(w.id, "Save")
+        await bob.wait_for(lambda: WIN_TRANSFER in bob.windows and status_of(
+            bob.windows[WIN_TRANSFER]).startswith("Done"), "saved")
+        self.assertEqual(bob.storage.drives[8]["files"]["STRIPES.IFF"], (Local.PRG, iff_bytes))
+        bob.click_text(WIN_TRANSFER, "Close")
+        # the SD card: a client that can write to it; its folder PICS; the picture in a D81
+        carol = await self.signed_on("carol", caps=CAPS | Caps.SD_READ | Caps.SD_WRITE)
+        carol.storage.sd = {"PICS": {}}
+        await self.into(carol, "Disk")
+        await self.pick_row(carol, "Stripes")
+        await carol.wait_for(lambda: carol.enabled(WIN_GALLERY, "Save..."), "Save... on")
+        carol.click_text(WIN_GALLERY, "Save...")
+        w = await carol.wait_window("Save Picture")
+        dd = gadget_of(w, Kind.DROPDOWN)
+        self.assertEqual(w.gadgets[dd]["rows"][-1], "SD card, in a D81")
+        carol.select(w.id, dd, len(w.gadgets[dd]["rows"]) - 1)
+
+        def sd_window():
+            return next((x for x in carol.windows.values() if x.title == "Save Picture" and
+                         any(g["kind"] == Kind.LISTBOX for g in x.gadgets.values())), None)
+        await carol.wait_for(lambda: sd_window() is not None, "the SD card's layout")
+        w = sd_window()
+        await self.pick_row(carol, "PICS/", w.id)
+        await carol.wait_for(lambda: "PICS" in status_of(w) or any(
+            g["text"] == "Folder: /PICS" for g in w.gadgets.values()), "in PICS")
+        self.assertEqual(w.gadgets[gadget_of(w, Kind.TEXTBOX)]["text"], "STRIPES.D81")
+        carol.click_text(w.id, "Save")
+        await carol.wait_for(lambda: WIN_TRANSFER in carol.windows and status_of(
+            carol.windows[WIN_TRANSFER]).startswith("Done"), "saved to the card")
+        image = carol.storage.sd["PICS"]["STRIPES.D81"]
+        self.assertEqual(len(image), 819200)
+        self.assertEqual([(f[0], f[1]) for f in d81.files(image)], [("STRIPES.IFF", 0x82)])
+        self.assertEqual(d81.read(image, "STRIPES.IFF"), iff_bytes)
+        # nobody saves a picture they can't see: bob's private one, asked for by carol
+        mine = self.server.db.private_gallery(self.server.db.user("bob")["id"])
+        self.assertFalse(self.server.screens.gallery.may_see(self.server.find_user("carol"),
+                                                             mine))
 
     async def test_private_gallery_and_moving(self):
         d = self.server.db

@@ -10,7 +10,8 @@
            S on a picture saves it there.
          - a gallery's pictures (title, artist, added; the picked one's size, colours, views
            and description below);
-           View, Slideshow, Upload and Paint (gallery.upload; paint.py), Back; under "Tools"
+           View, Slideshow, Upload and Paint (gallery.upload; paint.py), Save... (the picture
+           onto the user's drive 8-11, or SD card in a new D81: SaveDialog), Back; under "Tools"
            Edit... and Delete for everyone: their own pictures (moderators: any shared one)
     59 = New Gallery / Edit Gallery (modal): Title, Description
     60 = Edit Picture (modal): Title, Description
@@ -38,11 +39,14 @@ import time
 from .. import permissions as perms
 from ..compose import refuse, MOD_ONLY
 from ..protocol import S, Writer, WFlag, GFlag, clean_text, Caps, Local, LocalStatus, \
-    LOCAL_DRIVES, UP_CHUNK, PIC_CLICK, PIC_ESC, PIC_HIRES, RESOURCE_SIZE
+    LOCAL_DRIVES, LOCAL_SD, LOCAL_MAX, UP_CHUNK, PIC_CLICK, PIC_ESC, PIC_HIRES, RESOURCE_SIZE
 from ..session import resource_messages
 from ..ui import (add_buttons, closer, confirm, Window, Label, TextBox, ListBox, TextArea,
                   DropDown, Progress, AreaWindow, MARGIN)
-from ..filelib import Storage, Transfer, status_text, device_name, size_text, TYPE_OF
+from ..filelib import (Storage, Transfer, status_text, device_name, size_text, TYPE_OF,
+                       DownloadDialog, Download, check_cbm_name, check_sd_name, sd_name,
+                       CBM_BAD, NAME_MAX, LOCAL_PATH_MAX)
+from ..d81 import make_d81, D81Error
 from .iff import read_iff, IFFError
 from .picture import to_screen
 from .paint import Paint, load_for_paint
@@ -379,7 +383,8 @@ class Browser:
         self.upload_shown = self.session.can(UPLOAD)
         if self.upload_shown:                  # (half width: no room for "...")
             a.pair(("Upload", self._upload), ("Paint", self._paint))
-        a.command("Back", self._back)
+        save_b, _back = a.pair(("Save...", self._save_to_disk), ("Back", self._back))
+        self.need.append(save_b)               # (Save...: to the user's drive or SD card)
         a.section("Tools")                     # (everyone: their own pictures; moderators:
         self.change_buttons = list(a.pair(("Edit...", self._edit_picture),     # any shared
                                           ("Delete", self._delete_picture)))   # one)
@@ -468,6 +473,15 @@ class Browser:
             return None
         i = self.ids.index(p["id"])
         return Show(self, self.ids[i:] + self.ids[:i], slideshow=True).start()
+
+    def _save_to_disk(self, button):
+        """Save...: the picked picture onto the user's drive 8-11 or SD card (SaveDialog)."""
+        if not self._ok() or self.view != "pictures":
+            return None
+        p = self._picture()
+        if p is None or self._gallery() is None:
+            return None
+        return SaveDialog(self, p).show()
 
     def _upload(self, button):
         if not self._ok() or self.view != "pictures":
@@ -864,6 +878,145 @@ class UploadDialog:
         PictureUpload(b, self.gallery_id, self.dev, self.picked[0], self.picked[2], title,
                       desc).start()
         return None
+
+
+D64_BYTES = 664 * 254             # the most a 1541 disk holds: bigger won't fit on one
+
+
+def cbm_file_name(title):
+    """A picture's default name on a CBM drive: its title in capitals, then .IFF (as Deluxe
+    Paint 65 saves them: a PRG of the IFF's bytes)."""
+    base = "".join(ch for ch in title.upper() if ch not in CBM_BAD and " " <= ch <= "~")
+    base = base.lstrip("@$# ").strip()[:NAME_MAX - 4] or "PICTURE"
+    return base + ".IFF"
+
+
+class SaveDialog(DownloadDialog):
+    """Save Picture (a dynamic window id): the picked picture onto the user's own storage:
+    a drive 8-11 (the IFF file as it's kept, a PRG under a name, as Deluxe Paint 65 saves
+    them), or the SD card in a new D81 holding it (the client writes only disk images there;
+    its folders as in the File Library's download: DownloadDialog's _list, _listed, _pick)."""
+    W = 440
+
+    def __init__(self, browser, p):
+        self.b, self.picture_id, self.p = browser, p["id"], p
+        self.sd_path, self.req, self.rows = [], None, []
+        self.win = None
+        caps = Storage.of(browser.session).caps()
+        self.places = ([("Drive %d" % d, d) for d in LOCAL_DRIVES] if caps & Caps.DRIVES else []) \
+            + ([("SD card, in a D81", LOCAL_SD)] if caps & Caps.SD_WRITE else [])
+        self.choice = 0
+
+    @property
+    def dev(self):
+        return self.places[self.choice][1]
+
+    @property
+    def image(self):
+        return self.dev == LOCAL_SD
+
+    def show(self):
+        session, p = self.session, self.p
+        if Storage.of(session).job is not None:
+            return session.alert("Save Picture", "Wait for the transfer that's running.")
+        if not self.places:
+            return session.alert("Save Picture", "Your MegaNet client can't write to its "
+                                 "drives or SD card yet.")
+        try:
+            self.size = os.path.getsize(self.b.area.full_path(p["path"]))
+        except OSError:
+            return session.alert("Save Picture", "That picture is missing on the server.")
+        sd = self.image
+        win = Window.centred("Save Picture", self.W, 164 if sd else 84,
+                             flags=WFlag.MODAL | WFlag.CLOSE | WFlag.MOVABLE,
+                             on_close=self._closed)
+        win.add(Label(8, 4, 424, 10, ("Save %s (%s bytes)" % (p["title"], "{:,}".format(
+            self.size)))[:53]))
+        win.add(Label(8, 20, 72, 10, "Save to:"))
+        win.add(DropDown(80, 18, 160, [n for n, _d in self.places], self.choice,
+                         on_select=self._to))
+        if sd:
+            self.where = win.add(Label(8, 36, 424, 10, "Folder: /"))
+            self.list = win.add(ListBox(8, 48, 424, 58, [], on_select=self._pick))
+            win.add(Label(8, 114, 112, 10, "Name on card:"))
+            self.name = win.add(TextBox(120, 112, 6 + 8 * 12, 12, sd_name(p["title"], "D81")))
+            self.status = win.add(Label(8, 128, 424, 10, "Reading the SD card..."))
+        else:
+            win.add(Label(8, 38, 112, 10, "Name on disk:"))
+            self.name = win.add(TextBox(120, 36, 6 + 8 * NAME_MAX, 12,
+                                        cbm_file_name(p["title"])))
+            self.status = win.add(Label(8, 52, 424, 10, "Too big for a 1541 disk: use a 1581."
+                                        if self.size > D64_BYTES else ""))
+        add_buttons(win, [("Save", self._go, GFlag.DEFAULT), ("Cancel", self._cancel, 0)])
+        self.win = win
+        win.show(session)
+        if sd:
+            self._list()
+        return win
+
+    def _to(self, dropdown, index, double):
+        """Another place: the window again, laid out for it."""
+        if index is None or index >= len(self.places) or index == self.choice:
+            return None
+        self.choice = index
+        old, self.win = self.win, None
+        if old is not None and old.shown:
+            old.close()                       # (its _closed drops a listing on its way)
+        return self.show()
+
+    def _go(self, button):
+        b, session = self.b, self.session
+        if not b._ok():
+            return self.win.close()
+        p = b.db.gallery_picture(self.picture_id)
+        g = b.db.gallery(p["gallery_id"]) if p is not None else None
+        if p is None or not b.area.may_see(session, g):
+            self.win.close()
+            return b.say("That picture is gone.")
+        name = clean_text(self.name.value).strip()
+        if self.image:
+            name = name.upper()
+            problem = check_sd_name(name, "D81")
+            path = "/".join(self.sd_path + [name])
+        else:
+            problem = check_cbm_name(name)
+            path = name
+        if problem:
+            return self.status.set_text(problem[:53])
+        if len(path) > LOCAL_PATH_MAX:
+            return self.status.set_text("That folder is too deep: pick one nearer the top.")
+        try:
+            with open(b.area.full_path(p["path"]), "rb") as fh:
+                data = fh.read(LOCAL_MAX + 1)
+        except OSError:
+            return self.status.set_text("That picture is missing on the server.")
+        if self.image:
+            base = name.split(".")[0]
+            try:
+                data = make_d81(base, [(base + ".IFF", "PRG", data)])
+            except D81Error as e:
+                return self.status.set_text(str(e)[:53])
+        if len(data) > LOCAL_MAX:
+            return self.status.set_text("That picture is too big to save.")
+        self._closed(None)
+        self.win.close()
+        f = {"id": p["id"], "name": p["title"], "type": "D81" if self.image else "PRG"}
+        PictureDownload(b, f, self.dev, path, data).start()
+        return None
+
+
+class PictureDownload(Download):
+    """filelib.Download of a picture (Save Picture): no File Library counts."""
+
+    def on_done(self, status, text):
+        if self.over:
+            return
+        if status == LocalStatus.OK:
+            self.session.log("saved picture %s" % self.what)
+            self.end("Done: saved as %s." % self.path.split("/")[-1], True)
+        else:
+            self.session.warn("picture save failed (%d %s): %s" % (status, text, self.what))
+            self.end(status_text(status, text), False)
 
 
 class PictureUpload(Transfer):

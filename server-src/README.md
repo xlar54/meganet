@@ -997,7 +997,13 @@ one area window (58), like the File Library:
   path). Into a shared gallery from a private one: "New in the Art Gallery".
 - **A gallery's pictures:** title, artist, date added; under the list the picked one's size,
   colours, views and description. View (or double-click) and Slideshow for everyone;
-  Upload and Paint with `gallery.upload` (Members and up); Back. Under **Tools**, for
+  Upload and Paint with `gallery.upload` (Members and up); **Save...** for everyone (from
+  2.6; `SaveDialog`, a dynamic window id): the picture onto the user's own storage, "Save
+  to:" a drive 8-11 (the IFF file as it's kept, a PRG named like `TUTORIAL.IFF`, as Deluxe
+  Paint 65 saves them; over 664 blocks it says a 1541 disk is too small) or the SD card (a
+  folder there as in the File Library's download, and a new D81 named `TUTORIAL.D81`
+  holding `TUTORIAL.IFF`: the client writes only disk images to the card; `d81.make_d81`).
+  It runs as a `filelib.Download` (`PictureDownload`) in the transfer window; Back. Under **Tools**, for
   everyone: Edit... (window 60: Title, Gallery, Description) and Delete, enabled for your
   own pictures (moderators: any shared picture).
 - **View** shows the picture over the whole screen; any key or click goes back.
