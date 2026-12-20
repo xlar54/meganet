@@ -18,7 +18,7 @@ from . import webtext
 log = logging.getLogger("meganet")
 INTERNET_USE = perms.INTERNET_USE
 WIN_INTERNET = 56
-FRAMEWORK_MODULES = {"base", "webtext", "feedparse"}
+FRAMEWORK_MODULES = {"base", "webtext", "feedparse", "forumapi"}
 
 
 def discover():
