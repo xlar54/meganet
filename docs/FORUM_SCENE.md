@@ -1,8 +1,28 @@
 # Forum Scene link
 
 Read [Forum Scene](https://forumscene65.alwaysdata.net), the independent MEGA65 forum, from
-MegaNet. The client is `server-src/meganet/internet/forumapi.py` (standard library only, tested
-in `tests/test_forumapi.py`); the window that uses it is still to be written.
+MegaNet, in **Areas > Internet > Forum Scene**. The client is
+`server-src/meganet/internet/forumapi.py` (standard library only, tested in
+`tests/test_forumapi.py`); the window is `server-src/meganet/internet/forumscene.py` (tested in
+`tests/test_forumscene.py`, with the API faked). It's a first version: keep it, change it or
+redo it as you like.
+
+## The window
+
+- **Not linked yet**: a small window asks for the code the member creates on the forum (see
+  *Linking a member* below), with Link and Cancel. Any case and separator are accepted
+  (`k7qx 2m9p`).
+- **Linked**: the boards on the left (Latest topics first, then each category and its boards,
+  with their unread count), the topics of the board picked on the right, 20 a page (`< Newer`,
+  `Older >`). `*` marks a topic with unread posts; `[pin]` and `[solved]` too.
+- **Read** (or a double click) opens the topic in its own window, 10 posts a page (`< Prev`,
+  `Next >`), wrapped to the window; **Unread** opens it at the first unread post. Closing it
+  refreshes the topics (what was read is no longer marked).
+- **Refresh** and **Unlink** (the forum forgets the token too) under the boards.
+- Every call runs in the background (`asyncio.to_thread`): a slow forum never freezes the
+  desktop. Errors go on the status line; a link the forum no longer knows is forgotten and the
+  link window comes back.
+- New permission `internet.forum` ("Read Forum Scene"), given out like `internet.use`.
 
 ## Setting it up (Sysop)
 
